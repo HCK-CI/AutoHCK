@@ -53,6 +53,11 @@ RSpec.configure do |config|
   # Disable: SKIP_INTEGRATION=1 bundle exec rspec
   # Or: bundle exec rspec --tag ~integration
   config.filter_run_excluding integration: true if ENV['SKIP_INTEGRATION'] == '1'
+end
+
+# true/false live in /bin on Linux and /usr/bin on macOS.
+TRUE_BIN = %w[/bin/true /usr/bin/true].find { |path| File.executable?(path) }.freeze
+FALSE_BIN = %w[/bin/false /usr/bin/false].find { |path| File.executable?(path) }.freeze
 
 # The settings below are suggested to provide a good initial experience
 # with RSpec, but feel free to customize to your heart's content.
@@ -107,4 +112,3 @@ RSpec.configure do |config|
   # as the one that triggered the failure.
   Kernel.srand config.seed
 =end
-end
