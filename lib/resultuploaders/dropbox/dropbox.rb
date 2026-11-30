@@ -135,6 +135,7 @@ module AutoHCK
         content = File.read(l_path)
         r_path = "#{@path}/#{r_name}"
         @dropbox.upload(r_path, content)
+        true
       end
     end
 

@@ -69,10 +69,15 @@ module AutoHCK
       end
     end
 
+    # Returns true when at least one uploader is connected and every one of
+    # them reports success, false otherwise — so Project#close can keep the
+    # local result files (and skip workspace cleanup) when an upload failed.
     def upload_file(l_path, r_name)
-      @connected_uploaders.each_value do |uploader|
+      return false if @connected_uploaders.empty?
+
+      @connected_uploaders.each_value.map do |uploader|
         uploader.upload_file(l_path, r_name)
-      end
+      end.all?
     end
 
     def update_file_content(content, r_name)

@@ -52,6 +52,7 @@ module AutoHCK
         r_path = "#{@path}/#{r_name}"
         @logger.info("FS file upload: #{l_path} to #{r_path}")
         FileUtils.copy(l_path, r_path)
+        true
       end
     end
 
