@@ -6,22 +6,13 @@ module AutoHCK
   class CmdRun
     attr_reader :pid, :status, :stddata
 
-    def initialize(scope, logger, *args, exception: true, **kwargs)
+    def initialize(scope, logger, *args, exception: true, **)
       @cmd = args.size == 1 ? args[0] : args.shelljoin
       @exception = exception
       @logger = logger
       @stddata = { 'stdout' => [], 'stderr' => [], 'both' => [] }
 
-      scope.transaction do |transaction|
-        ResourceScope.open do |tmp|
-          out = pipe(tmp, 'stdout')
-          err = pipe(tmp, 'stderr')
-          @pid = spawn(*args, out:, err:, pgroup: 0, **kwargs)
-          transaction << self
-        end
-
-        log "Run command: #{@cmd}"
-      end
+      run_command(scope, *args, **)
     end
 
     def close
@@ -38,6 +29,21 @@ module AutoHCK
 
     private
 
+    def run_command(scope, *args, **kwargs)
+      scope.transaction do |transaction|
+        ResourceScope.open do |tmp|
+          out, out_thread = pipe(tmp, 'stdout')
+          err, err_thread = pipe(tmp, 'stderr')
+          @pid = spawn(*args, out:, err:, pgroup: 0, **kwargs)
+          transaction << ThreadScope.new(err_thread)
+          transaction << ThreadScope.new(out_thread)
+          transaction << self
+        end
+
+        log "Run command: #{@cmd}"
+      end
+    end
+
     def log(message)
       @logger.info("CmdRun PID:#{@pid}") { message }
     end
@@ -46,7 +52,7 @@ module AutoHCK
       read, write = IO.pipe
       scope << write
 
-      Thread.new do
+      thread = Thread.new do
         read.each(chomp: true) do |data|
           log "#{name}: #{data}".encode('UTF-8', invalid: :replace, undef: :replace, replace: '?')
           @stddata[name] << data
@@ -56,7 +62,7 @@ module AutoHCK
         read.close
       end
 
-      write
+      [write, thread]
     end
   end
 end
