@@ -339,7 +339,22 @@ module AutoHCK
 
     def move_machine(machine, from, to)
       retry_tools_command(__method__) do
-        act_with_tools { _1.move_machine(machine, from, to) }
+        # HLK's MoveMachineTo commits the new pool before it sets the machine's
+        # WHCK\CrashDumpControllerSetting property and can fail in that second
+        # step ("Could not set this property on machine"). A retry from the old
+        # pool then fails with "Provided machine's name is not valid", so a
+        # machine that is in the destination pool already counts as moved.
+        if machine_in_pool?(machine, to)
+          @logger.warn("Machine #{machine} is in pool #{to} already")
+        else
+          act_with_tools { _1.move_machine(machine, from, to) }
+        end
+      end
+    end
+
+    def machine_in_pool?(machine, pool)
+      act_with_tools(&:list_pools).any? do |entry|
+        entry['name'] == pool && entry['machines'].any? { _1['name']&.casecmp?(machine) }
       end
     end
 
