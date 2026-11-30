@@ -25,7 +25,7 @@ describe AutoHCK::CmdRun, :linux_process do
   describe '#initialize and #close' do
     it 'runs a successful argv-style command and reports exit 0' do
       AutoHCK::ResourceScope.open([]) do |scope|
-        cmd = new_cmd(scope, '/bin/true')
+        cmd = new_cmd(scope, TRUE_BIN)
         expect(cmd.close.exitstatus).to be_zero
       end
       wait_for_log_substring('Run command:')
@@ -43,7 +43,7 @@ describe AutoHCK::CmdRun, :linux_process do
 
     it 'raises CmdRunError when the command fails and exception is true' do
       AutoHCK::ResourceScope.open([]) do |scope|
-        cmd = new_cmd(scope, '/bin/false')
+        cmd = new_cmd(scope, FALSE_BIN)
         expect { cmd.close }.to raise_error(AutoHCK::CmdRunError, /Failed to run \(PID/)
         wait_for_log_substring('Run command:')
       end
@@ -51,7 +51,7 @@ describe AutoHCK::CmdRun, :linux_process do
 
     it 'does not raise when exception is false even if exit status is non-zero' do
       AutoHCK::ResourceScope.open([]) do |scope|
-        cmd = new_cmd(scope, '/bin/false', exception: false)
+        cmd = new_cmd(scope, FALSE_BIN, exception: false)
         expect(cmd.close.exitstatus).to eq(1)
       end
       wait_for_log_substring('finished with code 1')
@@ -59,7 +59,7 @@ describe AutoHCK::CmdRun, :linux_process do
 
     it 'returns the same Process::Status on a second close' do
       AutoHCK::ResourceScope.open([]) do |scope|
-        cmd = new_cmd(scope, '/bin/true')
+        cmd = new_cmd(scope, TRUE_BIN)
         first = cmd.close
         expect(cmd.close).to equal(first)
       end
@@ -67,7 +67,7 @@ describe AutoHCK::CmdRun, :linux_process do
 
     it 'leaves status available after a rescued CmdRunError' do
       AutoHCK::ResourceScope.open([]) do |scope|
-        cmd = new_cmd(scope, '/bin/false', exception: true)
+        cmd = new_cmd(scope, FALSE_BIN, exception: true)
         expect { cmd.close }.to raise_error(AutoHCK::CmdRunError)
         expect(cmd.close.exitstatus).to eq(1)
       end

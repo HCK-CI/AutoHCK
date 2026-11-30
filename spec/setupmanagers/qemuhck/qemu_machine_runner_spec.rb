@@ -46,14 +46,14 @@ describe AutoHCK::QemuMachine::Runner do
   end
 
   describe 'Linux process primitives used by Runner cleanup', :linux_process do
-    it 'waits on a real /bin/true child with exit status zero' do
-      pid = spawn('/bin/true', out: File::NULL, err: File::NULL)
+    it 'waits on a real true child with exit status zero' do
+      pid = spawn(TRUE_BIN, out: File::NULL, err: File::NULL)
       _pid, status = Process.wait2(pid)
       expect(status.exitstatus).to be_zero
     end
 
-    it 'captures a non-zero exit from /bin/false' do
-      pid = spawn('/bin/false', out: File::NULL, err: File::NULL)
+    it 'captures a non-zero exit from false' do
+      pid = spawn(FALSE_BIN, out: File::NULL, err: File::NULL)
       _pid, status = Process.wait2(pid)
       expect(status.exitstatus).to eq(1)
     end
