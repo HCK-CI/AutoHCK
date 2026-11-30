@@ -15,6 +15,7 @@ module AutoHCK
     prop :client_world_net_dev, T.nilable(String)
     prop :attach_debug_net, T::Boolean, default: false
     prop :whiteboard, T.nilable(String)
+    prop :cleanup_workspace, T::Boolean, default: false
     prop :attach_devices, T::Array[String], default: []
     prop :device_options, T::Hash[String, String], default: {}
 
@@ -102,6 +103,11 @@ module AutoHCK
       parser.on('--whiteboard <text>', String,
                 'Custom text logged, added to HTML results and JUnit properties',
                 &method(:whiteboard=))
+
+      parser.on('--cleanup-workspace', TrueClass,
+                'Remove this run\'s workspace directory before exiting, after all',
+                'results have been generated and uploaded',
+                &method(:cleanup_workspace=))
 
       parser.on('--attach-devices <devices_list>', Array,
                 'Comma-separated list of devices to attach to the Client system. Bypasses driver processing.',

@@ -313,8 +313,10 @@ module AutoHCK
       @status = :error
     end
 
+    # Returns true when the junit was uploaded (or nothing had to be uploaded
+    # for a restored session), false when the upload failed.
     def generate_junit
-      return if restored?
+      return true if restored?
 
       results_file = "#{@workspace_path}/#{JUNIT_RESULT}"
 
@@ -324,6 +326,7 @@ module AutoHCK
       @result_uploader.upload_file(results_file, JUNIT_RESULT)
     end
 
+    # Returns true when both report files were uploaded, false otherwise.
     def generate_result_report
       html_file = "#{@workspace_path}/#{RESULT_REPORT_HTML}"
       yaml_file = "#{@workspace_path}/#{RESULT_REPORT_YAML}"
@@ -331,10 +334,12 @@ module AutoHCK
       @result_report.generate(html_file, yaml_file)
 
       @result_uploader.delete_file(RESULT_REPORT_HTML)
-      @result_uploader.upload_file(html_file, RESULT_REPORT_HTML)
+      html_ok = @result_uploader.upload_file(html_file, RESULT_REPORT_HTML)
 
       @result_uploader.delete_file(RESULT_REPORT_YAML)
-      @result_uploader.upload_file(yaml_file, RESULT_REPORT_YAML)
+      yaml_ok = @result_uploader.upload_file(yaml_file, RESULT_REPORT_YAML)
+
+      html_ok && yaml_ok
     end
 
     def close
@@ -343,13 +348,39 @@ module AutoHCK
       @logger.debug('Closing AutoHCK project')
       # If the session is still :running, derive outcome from completed test steps (vs framework :error / :canceled).
       @status = completion_status_from_test_steps if @status == :running
-      generate_result_report
-      generate_junit
+      uploads_ok = generate_result_report
+      uploads_ok &= generate_junit
 
-      @result_uploader&.upload_file(@logfile_path, 'AutoHCK.log')
+      uploads_ok &= @result_uploader ? @result_uploader.upload_file(@logfile_path, 'AutoHCK.log') : false
+
+      return unless @options.common.cleanup_workspace
+
+      if uploads_ok
+        cleanup_workspace
+      else
+        @logger.warn('Keeping workspace: a result upload failed, skipping workspace cleanup')
+      end
     end
 
     private
+
+    # Remove this run's workspace directory once everything it holds has been
+    # generated and uploaded. Run directories keep VM disk overlays and crash
+    # dumps (an fwcfg64 dump alone is ~2.5x client RAM), and CI hosts run many
+    # suites against one workspace root, so without this they pile up until
+    # the 30-day bin/cleanup_workspace pass frees them — a full filesystem
+    # pauses every QEMU on the host mid-write (BLOCK_IO_ERROR nospace).
+    # Best effort: a cleanup failure must not turn a finished run into a
+    # framework error.
+    def cleanup_workspace
+      @logger.info("Cleaning up workspace: #{@workspace_path}")
+      FileUtils.remove_entry(@workspace_path, true)
+      # This run owned the global 'latest' symlink; drop it when it now dangles.
+      latest = File.join(@config['workspace_path'], 'latest')
+      File.delete(latest) if File.symlink?(latest) && !File.exist?(latest)
+    rescue StandardError => e
+      @logger.warn("Workspace cleanup failed: #{e.message}")
+    end
 
     def completion_status_from_test_steps
       return :passed unless engine.respond_to?(:test_steps)
