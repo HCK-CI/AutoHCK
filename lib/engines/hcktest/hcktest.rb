@@ -269,9 +269,21 @@ module AutoHCK
         @project.logger.warn("Running and configuring setup failed: (#{e.class}) #{e.message}")
         raise e unless (retries += 1) < AUTOHCK_RETRIES
 
+        remove_clients_from_studio unless opts[:boot_from_snapshot]
         @project.logger.info('Trying again to run and configure setup')
         retry
       end
+    end
+
+    # The retry starts the clients from fresh images, without the driver, but
+    # the failed attempt may have moved them to the project pool already, and
+    # a client in the project pool is not prepared again. Delete the machines,
+    # so that each client registers again in the Default Pool and is prepared
+    # as on the first attempt.
+    def remove_clients_from_studio
+      return if @studio.tools.nil?
+
+      @clients.each_value(&:remove_from_studio)
     end
 
     def upload_driver_package
