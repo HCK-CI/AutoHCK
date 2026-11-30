@@ -61,6 +61,16 @@ module AutoHCK
       @tools.delete_machine(@name, pool)
     end
 
+    # Deletes the machine from whatever pool the studio lists it in; the client
+    # registers again in the Default Pool when it starts.
+    def remove_from_studio
+      current = pool
+      return unless current.is_a?(String) # no pool lists the machine
+
+      @logger.info("Deleting machine #{@name} from pool #{current}")
+      @studio.tools.delete_machine(@name, current)
+    end
+
     def restart_machine
       @logger.info("Restarting #{@name}")
       @tools.restart_machine(@name)
