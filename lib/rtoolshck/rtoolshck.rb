@@ -352,8 +352,9 @@ module AutoHCK
 
       options = winrm_options_factory(
         clients_addr[:addr], clients_addr[:port] || WINRM_DEFAULT_PORT,
-        @user, @pass
+        clients_addr.fetch(:user, @user), clients_addr.fetch(:pass, @pass)
       )
+      options.merge!(clients_addr.fetch(:winrm_options, {}))
       apply_machine_timeout(options, operation_timeout)
       WinRM::Connection.new(options)
     end
