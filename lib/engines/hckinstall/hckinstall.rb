@@ -428,6 +428,10 @@ module AutoHCK
       client&.arch || @project.engine_platform.client_arch || Project::DEFAULT_ARCH
     end
 
+    def windows_password
+      @project.config['windows_password'] || raise(InvalidConfigFile, 'HCKInstall: windows_password is required')
+    end
+
     def create_studio_answer_files
       studio = @studio_iso_info['studio']
       if studio.nil?
@@ -436,19 +440,24 @@ module AutoHCK
       end
       @logger.debug('Creating studio answer files')
 
-      product_key = studio['product_key']
-      replacement_list = {
-        '@WINDOWS_IMAGE_NAME@' => studio['windows_image_names'],
+      write_answer_files(@workspace_hlk_setup_scripts_path, studio, 'studio',
+                         windows_password, Project::DEFAULT_ARCH) do |file|
+        build_studio_answer_file_path(file)
+      end
+    end
+
+    def write_answer_files(destination, edition, host_type, password, arch)
+      product_key = ERB::Util.html_escape(edition['product_key'].to_s)
+      replacements = {
+        '@WINDOWS_IMAGE_NAME@' => ERB::Util.html_escape(edition.fetch('windows_image_names')),
         '@PRODUCT_KEY@' => product_key,
         '@PRODUCT_KEY_XML@' => product_key_xml(product_key),
-        '@HOST_TYPE@' => 'studio',
-        '@DEFAULT_PASSWORD@' => @project.config['windows_password'],
-        '@PROCESSOR_ARCHITECTURE@' => Project::DEFAULT_ARCH
+        '@HOST_TYPE@' => host_type,
+        '@DEFAULT_PASSWORD@' => ERB::Util.html_escape(password),
+        '@PROCESSOR_ARCHITECTURE@' => arch
       }
       @answer_files.each do |file|
-        file_gsub(build_studio_answer_file_path(file),
-                  @workspace_hlk_setup_scripts_path.join(file),
-                  replacement_list)
+        file_gsub(yield(file), destination.join(file), replacements)
       end
     end
 
@@ -475,20 +484,9 @@ module AutoHCK
       end
       @logger.debug("Creating client answer files for #{client_name}")
 
-      product_key = client['product_key']
-
-      replacement_list = {
-        '@WINDOWS_IMAGE_NAME@' => client['windows_image_names'],
-        '@PRODUCT_KEY@' => product_key,
-        '@PRODUCT_KEY_XML@' => product_key_xml(product_key),
-        '@HOST_TYPE@' => 'client',
-        '@DEFAULT_PASSWORD@' => @project.config['windows_password'],
-        '@PROCESSOR_ARCHITECTURE@' => client_platform_arch(client_name)
-      }
-      @answer_files.each do |file|
-        file_gsub(build_client_answer_file_path(file, client_name),
-                  @workspace_hlk_setup_scripts_path.join(file),
-                  replacement_list)
+      write_answer_files(@workspace_hlk_setup_scripts_path, client, 'client',
+                         windows_password, client_platform_arch(client_name)) do |file|
+        build_client_answer_file_path(file, client_name)
       end
     end
 
