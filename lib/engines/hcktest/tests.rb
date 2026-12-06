@@ -184,8 +184,9 @@ module AutoHCK
       end
 
       def test_parameters(test_name)
-        select_test_config(test_name, :parameters)
-          .to_h { |parameter| [parameter.name, parameter.value] }
+        select_test_config(test_name, :parameters).to_h do |parameter|
+          [parameter.name, @project.engine.resolve_test_parameter(parameter.value)]
+        end
       end
 
       def test_skip_retry?(test_name)

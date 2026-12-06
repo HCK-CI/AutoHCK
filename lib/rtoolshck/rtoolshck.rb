@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative '../auxiliary/powershell'
 require_relative 'exceptions'
 require_relative 'ether'
 require_relative 'ssh_file_manager'
@@ -922,7 +923,11 @@ module AutoHCK
         ]
         cmd_line << 'json' if @json
         cmd_line << "-sup '#{sup}'" unless sup.nil?
-        cmd_line << "-parameters '#{parameters.to_json}'" unless parameters.nil?
+        if parameters
+          # The Studio command socket reads ASCII.
+          json = JSON.generate(parameters, ascii_only: true)
+          cmd_line << "-parameters #{PowerShell.string_literal(json)}"
+        end
         cmd_line << "-IPv6 '#{ipv6}'" unless ipv6.nil?
 
         handle_return(@toolshck_ether.cmd(cmd_line.join(' ')))

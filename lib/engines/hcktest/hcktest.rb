@@ -154,6 +154,10 @@ module AutoHCK
       @project.options.test.svvp && !@project.engine_platform.domain_controller.nil?
     end
 
+    def resolve_test_parameter(value)
+      DomainAccount.resolve_parameter(value, @domain_account)
+    end
+
     def svvp_tests_config
       @svvp_info&.tests_config || []
     end
@@ -166,9 +170,24 @@ module AutoHCK
         'name' => primary_entry['name'],
         'type' => @svvp_info.type,
         'select_test_names' => @svvp_info.select_test_names,
-        'sequence_test_names' => @svvp_info.sequence_test_names,
-        'reject_test_names' => @svvp_info.reject_test_names
+        'sequence_test_names' => svvp_sequence_tests,
+        'reject_test_names' => svvp_rejected_tests
       }
+    end
+
+    def svvp_rejected_tests
+      return @svvp_info.reject_test_names unless domain_mode?
+
+      Array(@svvp_info.reject_test_names) - loadgen_sequence
+    end
+
+    def svvp_sequence_tests
+      names = @svvp_info.sequence_test_names
+      domain_mode? ? names : names - loadgen_sequence
+    end
+
+    def loadgen_sequence
+      @svvp_info.sequence_test_names.grep(/\ALoadGen Server Stress - /)
     end
 
     def whql_target
