@@ -19,8 +19,8 @@ module AutoHCK
         @manager = project.setup_manager
         @dc = controller
         @force = project.options.install.force
-        @ip = "192.168.100.#{@manager.domain_controller_id + 1}"
-        stem = "#{@platform.kit}-DC-#{@platform.client_iso}".tr('/', '-')
+        @ip = @manager.domain_controller_ip
+        stem = @manager.dc_image_stem
         @disk_name = "#{stem}.qcow2"
         @nvram_name = "#{stem}.nvram"
       end
@@ -35,7 +35,7 @@ module AutoHCK
       private
 
       def provision
-        target = @manager.images_path.join("#{@platform.name}-dc")
+        target = @manager.dc_image_directory
         return if reuse_pair?(target)
 
         prepare_config

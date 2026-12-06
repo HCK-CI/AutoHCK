@@ -276,11 +276,15 @@ module AutoHCK
 
       return unless @fw['nvram']
 
+      @fw['nvram'] = @options['nvram_path'] || copy_default_nvram
+      @machine_options << 'pflash1=pflash_vars'
+    end
+
+    def copy_default_nvram
       nvram = "#{@workspace_path}/#{@fw_name}_#{@id}_cl#{@client_id}.nvram"
       @logger.info("FW #{@fw_name} has NVRAM. Creating local copy #{@fw['nvram']} -> #{nvram}")
       FileUtils.cp(@fw['nvram'], nvram)
-      @fw['nvram'] = nvram
-      @machine_options << 'pflash1=pflash_vars'
+      nvram
     end
 
     def option_config(option)
@@ -854,7 +858,7 @@ module AutoHCK
       end
 
       if @fw['nvram']
-        cmd << "-blockdev node-name=pflash_vars,driver=file,filename=#{@fw['nvram']}"
+        cmd << "-blockdev node-name=pflash_vars,driver=file,filename=#{@fw['nvram'].shellescape}"
         cmd << '-global driver=cfi.pflash01,property=secure,value=on'
       end
 
@@ -983,8 +987,8 @@ module AutoHCK
       @sm.delete_boot_snapshot
     end
 
-    def snapshot_path(tag)
-      @sm.tag_snapshot_path(tag)
+    def snapshot_path(tag = nil)
+      tag ? @sm.tag_snapshot_path(tag) : @sm.boot_snapshot_path
     end
 
     # Renames the current boot overlay to a named tag. The VM must already

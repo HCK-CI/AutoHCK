@@ -9,6 +9,7 @@ module AutoHCK
     extend AutoloadExtension
 
     autoload_relative :Ns, 'ns'
+    autoload_relative :DomainController, 'domain_controller'
 
     include Helper
 
@@ -271,13 +272,32 @@ module AutoHCK
     end
 
     def dc_install_machine(image)
-      options = studio_vm_options.merge(
+      QemuMachine.new(@project, domain_controller_vm_options(image))
+    end
+
+    def domain_controller_vm_options(image)
+      studio_vm_options.merge(
         'client_id' => domain_controller_id, 'image_name' => image.to_s,
         'arch' => @platform.client_arch || Project::DEFAULT_ARCH,
         'attach_debug_net' => false, 'share_on_host_path' => false,
         'client_world_net' => false, 'tpm_state' => false
       )
-      QemuMachine.new(@project, options)
+    end
+
+    def domain_controller_ip
+      "192.168.100.#{domain_controller_id + 1}"
+    end
+
+    def dc_image_directory
+      images_path.join("#{@platform.name}-dc")
+    end
+
+    def dc_image_stem
+      "#{@platform.kit}-DC-#{@platform.client_iso}".tr('/', '-')
+    end
+
+    def run_domain_controller(scope)
+      DomainController.new(self, T.must(@platform.domain_controller)).start(scope)
     end
 
     def save_studio_image_metadata(metadata)
