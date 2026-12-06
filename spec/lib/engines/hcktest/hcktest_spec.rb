@@ -15,6 +15,7 @@ describe AutoHCK::HCKTest do
   def engine_with(studio_tools:)
     engine = described_class.allocate
     engine.instance_variable_set(:@project, double('project', logger: Logger.new(File::NULL)))
+    allow(engine).to receive(:domain_mode?).and_return(false)
     engine.instance_variable_set(:@studio, double('studio', tools: studio_tools))
     clients = { c1: client }
     allow(engine).to receive(:run_clients) { engine.instance_variable_set(:@clients, clients) }

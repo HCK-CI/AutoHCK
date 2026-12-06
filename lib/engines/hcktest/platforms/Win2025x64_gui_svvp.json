@@ -5,6 +5,7 @@
   "setupmanager": "qemuhck",
   "tpm_state": true,
   "enlightenments_state": true,
+  "disable_credential_guard_for_domain_clients": true,
   "st_image": "HLK2025.qcow2",
   "domain_controller": {
     "name": "SVVP-DC",

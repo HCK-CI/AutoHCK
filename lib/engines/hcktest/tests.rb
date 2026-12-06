@@ -634,6 +634,8 @@ module AutoHCK
 
       sig { void }
       def update_tests_and_results
+        return if @target.nil?
+
         update_tests
         @project.update_test_stats(tests_stats)
         @project.generate_result_report

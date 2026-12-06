@@ -66,6 +66,7 @@ module AutoHCK
       const :clients_options, HLKPlatformClientsOptions, factory: -> { HLKPlatformClientsOptions.new }
       const :st_image, T.nilable(String)
       const :domain_controller, T.nilable(DomainController)
+      const :disable_credential_guard_for_domain_clients, T::Boolean, default: false
       const :client_arch, T.nilable(String)
       const :clients, T::Hash[String, HLKClient]
       const :extra_software, T::Array[String], default: []
@@ -84,11 +85,24 @@ module AutoHCK
       def deserialize(hash, strict = false)
         super
 
+        validate_domain_options
         validate_qemuhck if setupmanager == 'qemuhck'
       end
       # rubocop:enable Style/OptionalBooleanParameter
 
       private
+
+      sig { void }
+      def validate_domain_options
+        if domain_controller && setupmanager != 'qemuhck'
+          raise InvalidConfigFile, 'Domain controller support requires the qemuhck setup manager'
+        end
+        if disable_credential_guard_for_domain_clients && !domain_controller
+          raise InvalidConfigFile, 'Disabling Credential Guard for domain clients requires a domain controller'
+        end
+
+        domain_controller&.validate!
+      end
 
       sig { void }
       def validate_qemuhck
