@@ -65,6 +65,7 @@ module AutoHCK
       const :cpu, T.nilable(String)
       const :clients_options, HLKPlatformClientsOptions, factory: -> { HLKPlatformClientsOptions.new }
       const :st_image, T.nilable(String)
+      const :domain_controller, T.nilable(DomainController)
       const :client_arch, T.nilable(String)
       const :clients, T::Hash[String, HLKClient]
       const :extra_software, T::Array[String], default: []

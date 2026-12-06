@@ -139,6 +139,7 @@ The example ships compiled-QEMU paths and a Win2019 `iso.json` placeholder. Edit
 | `workspace_path` | Writable directory for run logs and workspaces (`WORKSPACE_PATH` above). |
 | `result_uploaders` | Leave `[]` until you configure [result uploading](#result-uploading). |
 | `windows_password` (optional) | Guest Administrator password. Omit to keep the default value from `config.json`. |
+| `domain_password` | Domain Administrator password. Required when building or rebuilding a domain controller. |
 
 ```json
 "config.json": {

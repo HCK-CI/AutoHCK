@@ -257,6 +257,29 @@ module AutoHCK
       @studio_vm.create_image
     end
 
+    def images_path
+      Pathname.new(@studio_vm.config.fetch('images_path')).expand_path
+    end
+
+    def domain_controller_id
+      machine_id = @platform.clients.size + 1
+      if machine_id > QemuMachine::MAX_CLIENT_ID
+        raise InvalidConfigFile, 'No free QEMU machine ID for the domain controller'
+      end
+
+      machine_id
+    end
+
+    def dc_install_machine(image)
+      options = studio_vm_options.merge(
+        'client_id' => domain_controller_id, 'image_name' => image.to_s,
+        'arch' => @platform.client_arch || Project::DEFAULT_ARCH,
+        'attach_debug_net' => false, 'share_on_host_path' => false,
+        'client_world_net' => false, 'tpm_state' => false
+      )
+      QemuMachine.new(@project, options)
+    end
+
     def save_studio_image_metadata(metadata)
       @studio_vm.save_image_metadata(metadata)
     end

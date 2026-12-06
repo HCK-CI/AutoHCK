@@ -695,6 +695,8 @@ module AutoHCK
     end
 
     def process_optional_hck_network
+      return if @options['share_on_host_path'] == false
+
       path = @options['share_on_host_path'] || @config['share_on_host_path']
       return unless path
 

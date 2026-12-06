@@ -7,6 +7,9 @@ module AutoHCK
   class HCKInstall
     extend T::Sig
     include Helper
+    extend AutoloadExtension
+
+    autoload_relative :DCProvisioning, 'dc_provisioning'
 
     attr_reader :platform
 
@@ -561,6 +564,10 @@ module AutoHCK
 
     def run
       @logger.debug('HCKInstall: run')
+
+      if (dc = @project.engine_platform.domain_controller)
+        DCProvisioning.new(self, @project, dc).run(@install_timeout)
+      end
 
       prepare_setup_scripts_config
 
