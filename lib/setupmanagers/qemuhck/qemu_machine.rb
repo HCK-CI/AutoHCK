@@ -82,7 +82,8 @@ module AutoHCK
 
             qemu = run_qemu(scope, pgroup:)
             begin
-              fails_quickly = check_fails_too_quickly(qemu.close.exitstatus)
+              @exit_status = qemu.close
+              fails_quickly = check_fails_too_quickly(@exit_status.exitstatus)
               raise QemuRunError, 'QEMU fails repeated too quickly' if fails_quickly
             ensure
               if qemu.status.nil?
@@ -102,6 +103,12 @@ module AutoHCK
 
       def alive?
         @qemu_thread.alive?
+      end
+
+      def wait_for_success(timeout = nil)
+        raise QemuRunError, "#{@run_name} did not shut down in time" unless wait(timeout)
+
+        raise QemuRunError, "#{@run_name} exited unsuccessfully: #{@exit_status}" unless @exit_status&.success?
       end
 
       def soft_abort
