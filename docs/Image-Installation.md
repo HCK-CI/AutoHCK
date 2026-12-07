@@ -20,8 +20,8 @@ If you configured `iso_path` in [Getting Started](Getting-Started.md#1-overridej
 
 1. **Obtain a Windows ISO** — use an ISO you already have, or download one from Microsoft ([Evaluation Center](https://www.microsoft.com/evalcenter/), [Software Download](https://www.microsoft.com/en-in/software-download)).
 
-2. **Pick the right Windows release** for the platform you will install (`-p <platform>`). AutoHCK installs two kinds of VMs — a **studio** (HLK server) and **clients** (test machines). Each needs a Windows ISO entry in `iso.json`:
-   - **Clients** — see `client_iso` in `lib/engines/hcktest/platforms/<platform>.json`.
+2. **Pick the right Windows release** for the platform you will install (`-p <platform>`). The Windows ISO entries are in `iso.json`.
+   - **Clients and domain controller** use `client_iso` in `lib/engines/hcktest/platforms/<platform>.json`. Individual clients can override it.
    - **Studio** — see `studio_platform` in `lib/engines/hckinstall/kits/<kit>.json` (use the `kit` named in the platform file).
 
    Example: for `-p Win2019x64`, both point to `Win2019x64`, so you need a **Windows Server 2019** ISO with an `iso.json` entry under that name.
@@ -172,7 +172,7 @@ Configure AutoHCK with the information needed to build VM images. Edit the follo
 
 2. `lib/engines/hckinstall/hckinstall.json` contains settings for the install engine. You may override the following fields:
    - **answer_files** (_advanced_) is a list of answer file *base names* (without `.in` or disk-layout suffixes) used for unattended Windows installation. Templates live under `lib/engines/hckinstall/answer-files/`; see the Answer files subsection under [Bundled install engine directories](#bundled-install-engine-directories).
-   - **install_timeout** (_advanced_) is the timeout in seconds before an install is treated as failed. It covers the studio and client flows together.
+   - **install_timeout** (_advanced_) is the time limit in seconds for Studio and client installation together. The DC build has its own limit of the same duration.
 
    During `install`, AutoHCK copies bundled scripts, merges extra software and generated `args.ps1`, builds `setup-studio.iso` / `setup-client.iso`, and attaches them to the VMs. HLK kit **ISO** installers are stored under `iso_path` (for example `HLK11_24H2Setup.iso`) when downloaded so later runs can reuse them; **EXE** installers are downloaded into the workspace copy for each run.
 
@@ -215,6 +215,20 @@ bin/auto_hck install -p Win2019x64 --force
 ```
 
 **Verify success:** install log in `<workspace_path>/hckinstall/<platform>/<timestamp>/<platform>.log`; backing qcow2 files under `qemu_machine.json` → `images_path` match names in the platform JSON.
+
+### SVVP domain controller
+
+Set `domain_password` in the `config.json` section of `override.json`. If you already have a Studio image, build the DC with:
+
+```bash
+bin/auto_hck install -p Win2025x64_gui_svvp --skip_client
+```
+
+Keep both Windows ISOs available. Omit `--skip_client` to also build CL1–CL3.
+
+HCKInstall verifies the DC before publishing the qcow2 and NVRAM under `<images_path>/Win2025x64_gui_svvp-dc/`. Later installs reuse the pair. `--force` rebuilds both the DC and Studio.
+
+On failure, the host log gives the path to any retained disk. Check `C:\Windows\Temp\AutoHCK-DC-install.log` on that disk.
 
 ## Related information
 

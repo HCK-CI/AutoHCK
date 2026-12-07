@@ -15,6 +15,7 @@ module AutoHCK
     autoload_relative :JsonHelper, 'models/json_helper'
     autoload_relative :HLKPlatformClientsOptions, 'models/hlk_platform'
     autoload_relative :HLKClient, 'models/hlk_platform'
+    autoload_relative :DomainController, 'models/domain_controller'
     autoload_relative :HLKPlatform, 'models/hlk_platform'
     autoload_relative :ClientRole, 'models/client_role'
     autoload_relative :SVVPConfig, 'models/svvp_config'
