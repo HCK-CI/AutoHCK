@@ -45,6 +45,21 @@ describe AutoHCK::QemuMachine::Runner do
     end
   end
 
+  describe '#wait_for_success' do
+    let(:runner) { described_class.allocate }
+
+    it 'propagates a nonzero exit from a finished one-shot VM' do
+      runner.instance_variable_set(:@exit_status, instance_double(Process::Status, success?: false))
+      allow(runner).to receive(:wait).with(nil).and_return(Thread.current)
+      expect { runner.wait_for_success }.to raise_error(AutoHCK::QemuRunError, /exited unsuccessfully/)
+    end
+
+    it 'reports a shutdown timeout while the VM is still running' do
+      allow(runner).to receive(:wait).with(120).and_return(nil)
+      expect { runner.wait_for_success(120) }.to raise_error(AutoHCK::QemuRunError, /did not shut down in time/)
+    end
+  end
+
   describe 'Linux process primitives used by Runner cleanup', :linux_process do
     it 'waits on a real true child with exit status zero' do
       pid = spawn(TRUE_BIN, out: File::NULL, err: File::NULL)

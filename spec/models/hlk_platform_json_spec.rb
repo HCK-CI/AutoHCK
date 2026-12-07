@@ -5,7 +5,7 @@ require_relative '../../lib/all'
 PLATFORM_FIELD_NAMES = AutoHCK::Models::HLKPlatform.props.keys.map(&:to_s).freeze
 CLIENT_FIELD_NAMES = AutoHCK::Models::HLKClient.props.keys.map(&:to_s).freeze
 CLIENTS_OPTIONS_FIELD_NAMES = AutoHCK::Models::HLKPlatformClientsOptions.props.keys.map(&:to_s).freeze
-NESTED_PLATFORM_KEYS = %w[clients clients_options].freeze
+NESTED_PLATFORM_KEYS = %w[clients clients_options domain_controller].freeze
 PLATFORMS_GLOB = File.join(AutoHCK::HCKTest::PLATFORMS_JSON_DIR, '*.json').freeze
 
 def platform_json_field_names_in(hash, allowed_names)
@@ -65,6 +65,11 @@ def define_hlk_platform_json_file_examples(basename, json_path, raw)
 
     register_platform_fields_examples(raw)
     register_clients_options_examples(raw)
+    if raw.key?('domain_controller')
+      it 'parses the domain controller configuration' do
+        expect(platform.domain_controller.serialize).to eq(raw.fetch('domain_controller'))
+      end
+    end
     register_clients_keys_example(raw)
     register_client_fields_examples(raw)
   end

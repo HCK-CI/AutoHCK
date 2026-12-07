@@ -87,3 +87,15 @@ describe AutoHCK::Tools do
   end
 end
 # rubocop:enable Metrics/BlockLength
+
+describe AutoHCK::Tools, '.client_endpoints' do
+  it 'uses machine-qualified WinRM credentials only when local accounts are requested' do
+    clients = { 'c1' => double(name: 'CL1', winrm_addr: '192.168.100.2', winrm_port: 5985) }
+    default = described_class.client_endpoints(clients).fetch('CL1')
+    local = described_class.client_endpoints(clients, local_user: '.\\Administrator').fetch('CL1')
+
+    expect(default).to eq(addr: '192.168.100.2', port: 5985)
+    expect(local).to eq(default.merge(user: 'CL1\\Administrator',
+                                      winrm_options: { transport: :negotiate, basic_auth_only: false }))
+  end
+end

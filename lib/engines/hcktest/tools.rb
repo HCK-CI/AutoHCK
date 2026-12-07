@@ -4,6 +4,7 @@
 module AutoHCK
   # Tools class
   class Tools
+    LOCAL_ACCOUNT_WINRM_OPTIONS = { transport: :negotiate, basic_auth_only: false }.freeze
     ACTION_RETRIES = 5
     HLK_ACTION_RETRY_SLEEP = 30
     ACTION_RETRY_SLEEP = 90
@@ -22,8 +23,7 @@ module AutoHCK
         @clients_addrs = clients_addrs || {}
         conn.merge!(no_studio: true, clients_addrs: @clients_addrs)
       else
-        @clients = clients
-        conn.merge!(addr: ip_addr, clients_addrs: config_clients_addrs, timeout: 120)
+        conn.merge!(addr: ip_addr, clients_addrs: clients_addrs || Tools.client_endpoints(clients), timeout: 120)
       end
 
       connect(conn)
@@ -102,15 +102,19 @@ module AutoHCK
       @tools = ThreadSafe.new(RToolsHCK.new(conn), Mutex.new)
     end
 
-    def config_clients_addrs
-      clients_addrs = {}
-      @clients.each_value do |client|
-        clients_addrs[client.name] = {
-          addr: client.winrm_addr,
-          port: client.winrm_port
-        }
+    def self.client_endpoints(clients, local_user: nil, winrm_options: LOCAL_ACCOUNT_WINRM_OPTIONS)
+      clients.each_value.to_h do |client|
+        endpoint = { addr: client.winrm_addr, port: client.winrm_port }
+        endpoint.merge!(user: local_username(client.name, local_user), winrm_options:) if local_user
+        [client.name, endpoint]
       end
-      clients_addrs
+    end
+
+    def self.local_username(machine, username)
+      return "#{machine}\\#{username.delete_prefix('.\\')}" if username.start_with?('.\\')
+      return username if username.include?('\\') || username.include?('@')
+
+      "#{machine}\\#{username}"
     end
 
     def prep_stream_for_log(stream)
@@ -213,14 +217,13 @@ module AutoHCK
       retry
     end
 
-    def run_on_machine(machine, desc, cmd)
+    def run_on_machine(machine, desc, cmd, retry_on_failure: true)
       retries ||= 0
       act_with_tools_on_machine(machine) { _1.run_on_machine(machine, cmd) }
     rescue ToolsHCKError => e
       @logger.warn(e.message)
-      unless (retries += 1) < ACTION_RETRIES
-        raise RunOnMachineError,
-              "Running command (#{desc}) on machine #{machine} failed"
+      unless retry_on_failure && (retries += 1) < ACTION_RETRIES
+        raise RunOnMachineError, "Running command (#{desc}) on machine #{machine} failed"
       end
 
       sleep ACTION_RETRY_SLEEP

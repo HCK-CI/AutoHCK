@@ -17,6 +17,11 @@
       "sut": ["uefi-serial-log"]
     }
   },
+  "sequence_test_names": [
+    "LoadGen Server Stress - Run First - Set Machine Policies",
+    "LoadGen Server Stress - Start Test for Server",
+    "LoadGen Server Stress - Run Last - Reset Machine Policies"
+  ],
   "reject_test_names": [
     "__Windows_11_22H2_reject_test_names",
     "Secure Boot Manual Logo Test",
@@ -48,6 +53,33 @@
     "TPM 2.0 TCG Physical Presence Interface 1.3 Test"
   ],
   "tests_config": [
+    {
+      "tests": [
+        "^LoadGen Server Stress - Run First - Set Machine Policies$"
+      ],
+      "parameters": [
+        {
+          "name": "DomainName_LLU",
+          "value": "@domain_name@"
+        },
+        {
+          "name": "UserName_LLU",
+          "value": "@domain_admin@"
+        },
+        {
+          "name": "Password_LLU",
+          "value": "@domain_password@"
+        }
+      ],
+      "skip_retry": true
+    },
+    {
+      "tests": [
+        "^LoadGen Server Stress - Start Test for Server$",
+        "^LoadGen Server Stress - Run Last - Reset Machine Policies$"
+      ],
+      "skip_retry": true
+    },
     {
       "tests": [
         "^Debug Capability Test \\(Logo\\)$"
