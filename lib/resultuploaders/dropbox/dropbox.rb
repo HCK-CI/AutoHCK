@@ -1,5 +1,21 @@
 # frozen_string_literal: true
+# typed: ignore
 
+# Dropbox result uploader support has been dropped from AutoHCK dependencies.
+# This implementation is kept for reference, but dropbox_api is no longer in the
+# Gemfile. `gem install dropbox_api` is not enough: Bundler.require only loads
+# Gemfile gems, so the constant will be missing and initialization raises NameError.
+#
+# To use this uploader again, add the gem to the Gemfile and re-bundle:
+#   gem 'dropbox_api'
+#   bundle install
+# Note: that pins an old oauth2 and may block OAuth2 CVE updates. Prefer removing
+# "dropbox" from config.json result_uploaders instead.
+#
+# Reason: https://github.com/Jesus/dropbox_api has had no updates for ~4 years,
+# AutoHCK does not use this uploader, and dropbox_api requires an old oauth2 that
+# blocks fixing OAuth2 CVEs.
+#
 # AutoHCK module
 module AutoHCK
   # dropbox class
