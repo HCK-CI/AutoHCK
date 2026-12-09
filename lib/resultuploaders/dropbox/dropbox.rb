@@ -1,5 +1,14 @@
 # frozen_string_literal: true
+# typed: ignore
 
+# Dropbox result uploader support has been dropped from AutoHCK dependencies.
+# This implementation is kept, but the dropbox_api gem is no longer in the Gemfile —
+# install it manually if you still need this uploader (`gem install dropbox_api`).
+#
+# Reason: https://github.com/Jesus/dropbox_api has had no updates for ~4 years,
+# AutoHCK does not use this uploader, and dropbox_api requires an old oauth2 that
+# blocks fixing OAuth2 CVEs.
+#
 # AutoHCK module
 module AutoHCK
   # dropbox class
