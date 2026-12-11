@@ -33,7 +33,12 @@
                 <% elsif test_step.failed? %>
                     <failure />
                 <% elsif test_step.is_skipped %>
-                    <skipped />
+                    <% skip_reason = test_step.last_result.is_a?(Hash) ? test_step.last_result[:skip_reason] : nil %>
+                    <% if skip_reason %>
+                        <skipped message="<%= skip_reason %>" />
+                    <% else %>
+                        <skipped />
+                    <% end %>
                 <% end %>
             </testcase>
         <% end %>
