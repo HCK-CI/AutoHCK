@@ -96,7 +96,51 @@ module AutoHCK
           passed_with_known_issue: passed_with_known_issue, results: @results }
       end
 
+      # Appends a step result up front, runs through StepHandler, and returns
+      # the StepExecution (with CEM outputs). Recording before execution means
+      # failed steps still appear in the result artifact.
+      def execute_test_step(step, index, steps)
+        desc = @context.substitute_variables(step.desc)
+        start_time = Time.now
+        step_result = {
+          index: index, description: desc, status: 'running',
+          start_time: start_time.utc.iso8601
+        }
+        steps << step_result
+        begin
+          run_step(step, step_result, desc)
+        ensure
+          end_time = Time.now
+          step_result[:end_time] = end_time.utc.iso8601
+          step_result[:duration] = end_time - start_time
+        end
+      end
+
+
       private
+
+      def run_step(step, step_result, desc)
+        execution = @step_handler.execute_step(step)
+        step_result[:status] = execution.status
+        step_result[:error] = execution.error if execution.error
+        if execution.status == 'passed'
+          @logger.info("  PASS: #{desc}")
+        elsif step.ignore_errors
+          @logger.warn("  FAIL (ignored): #{desc} - #{execution.error}")
+        else
+          @logger.error("  FAIL: #{desc} - #{execution.error}")
+        end
+        execution
+      rescue StandardError => e
+        step_result[:status] = 'failed'
+        step_result[:error] = e.message
+        @logger.error("  FAIL: #{desc} - #{e.message}")
+        raise
+      ensure
+        branch_results = @step_handler.last_branch_results
+        step_result[:branches] = branch_results if branch_results
+      end
+
 
       def log_test_description(test)
         @logger.info("Description: #{@context.substitute_variables(test.description)}") if test.description
@@ -379,7 +423,7 @@ module AutoHCK
       end
 
       def execute_test_steps(test, result)
-        test.test_steps.each_with_index { |step, index| result[:steps] << execute_test_step(step, index) }
+        test.test_steps.each_with_index { |step, index| execute_test_step(step, index, result[:steps]) }
       end
 
       # Boots the VM into the state this test needs, if any. With neither
@@ -416,32 +460,6 @@ module AutoHCK
 
         @clients.first.save_snapshot(tag)
         @created_tags << tag
-      end
-
-      def execute_test_step(step, index)
-        desc = @context.substitute_variables(step.desc)
-        start_time = Time.now
-        step_result = { index: index, description: desc, status: 'running', start_time: start_time.utc.iso8601 }
-        run_step(step, step_result, desc)
-        step_result
-      ensure
-        end_time = Time.now
-        step_result[:end_time] = end_time.utc.iso8601
-        step_result[:duration] = end_time - start_time
-      end
-
-      def run_step(step, step_result, desc)
-        @step_handler.execute_step(step)
-        step_result[:status] = 'passed'
-        @logger.info("  PASS: #{desc}")
-      rescue StandardError => e
-        step_result[:status] = 'failed'
-        step_result[:error] = e.message
-        @logger.error("  FAIL: #{desc} - #{e.message}")
-        raise
-      ensure
-        branch_results = @step_handler.last_branch_results
-        step_result[:branches] = branch_results if branch_results
       end
 
       def log_section(title)

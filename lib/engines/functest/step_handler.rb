@@ -2,6 +2,47 @@
 
 module AutoHCK
   module Functest
+    # Outcome of StepHandler#execute_step. Carries status/error and the CEM
+    # output hash (guest/host/QMP) so callers can inspect results without
+    # bypassing timeout, expected_output_*, ignore_errors, or capture_output.
+    class StepExecution
+      attr_reader :step, :status, :error, :outputs
+
+      def initialize(step:, status:, outputs: nil, error: nil, primary_machine: nil)
+        @step = step
+        @status = status
+        @outputs = outputs || {}
+        @error = error
+        @primary_machine = primary_machine
+      end
+
+      def guest_output(machine = nil)
+        guest_outputs.fetch(machine || @primary_machine, '').to_s
+      end
+
+      def guest_outputs
+        @outputs.fetch(:guest_outputs, {})
+      end
+
+      def host_output
+        @outputs[:host_output]
+      end
+
+      def qmp(machine = nil)
+        results = @outputs[:qmp_result]
+        return nil unless results
+
+        results.fetch(machine || @primary_machine)
+      end
+
+      def qmp_event(machine = nil)
+        events = @outputs[:qmp_event]
+        return nil unless events
+
+        events.fetch(machine || @primary_machine)
+      end
+    end
+
     # Executes functest JSON steps: timeout, error policy, and output validation
     # wrap CommandExecutionManager#execute.
     class StepHandler
@@ -18,14 +59,24 @@ module AutoHCK
         @default_timeout = default_timeout
       end
 
-      # rubocop:disable Metrics/AbcSize
       def execute_step(step)
         @last_branch_results = nil
         desc = @context.substitute_variables(step.desc)
         @logger.info("Executing: #{desc}")
 
         timeout = step.timeout || @default_timeout
+        outputs = run_step_body(step, desc, timeout)
+        success_execution(step, outputs)
+      rescue Timeout::Error
+        finish_with_error(step, "Timeout after #{timeout}s: #{desc}")
+      rescue StandardError => e
+        @logger.error("Step failed: #{desc} - #{e.message}")
+        finish_with_error(step, e.message)
+      end
 
+      private
+
+      def run_step_body(step, desc, timeout)
         return execute_set_variable(step) if step.set_variable
 
         return execute_parallel(step, desc, timeout) if step.parallel
@@ -34,21 +85,14 @@ module AutoHCK
         return execute_and_handle(step, desc) if step.files_action.any?
 
         Timeout.timeout(timeout) { execute_and_handle(step, desc) }
-      rescue Timeout::Error
-        handle_step_error(step, "Timeout after #{timeout}s: #{desc}")
-      rescue StandardError => e
-        @logger.error("Step failed: #{desc} - #{e.message}")
-        handle_step_error(step, e.message)
       end
-      # rubocop:enable Metrics/AbcSize
-
-      private
 
       def execute_parallel(step, desc, timeout)
         validate_step_type!(step, desc)
 
         runner = ParallelBranchRunner.new(@project, @command_execution_manager, @context, @logger, @default_timeout)
         Timeout.timeout(timeout) { runner.run(step) }
+        {}
       ensure
         @last_branch_results = runner&.branch_results
       end
@@ -65,12 +109,14 @@ module AutoHCK
           @logger.debug("Overwriting variable '#{name}'") if @context.replacement_map["@#{name}@"]
           @context.set_variable(name, resolved)
         end
+        {}
       end
 
       def execute_and_handle(step, desc)
         validate_step_type!(step, desc)
         result = @command_execution_manager.execute(step, replacement: step_replacement(step))
         handle_step_result(result, step)
+        result
       end
 
       def step_replacement(step)
@@ -163,8 +209,30 @@ module AutoHCK
         validate_output_matches(output, step, target)
       end
 
+      # Re-raises unless ignore_errors. When ignored, returns a failed
+      # StepExecution without raising so the suite can continue.
+      def finish_with_error(step, error_message)
+        handle_step_error(step, error_message)
+        StepExecution.new(
+          step: step,
+          status: 'failed',
+          error: error_message,
+          outputs: {},
+          primary_machine: @command_execution_manager.primary_machine(step)
+        )
+      end
+
       def handle_step_error(step, error_message)
         raise error_message unless step.ignore_errors
+      end
+
+      def success_execution(step, outputs)
+        StepExecution.new(
+          step: step,
+          status: 'passed',
+          outputs: outputs,
+          primary_machine: @command_execution_manager.primary_machine(step)
+        )
       end
     end
   end
