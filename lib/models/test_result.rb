@@ -38,11 +38,12 @@ module AutoHCK
       end
 
       def self.from_functest(result_hash)
+        skipped = result_hash[:status] == 'skipped'
         new(
           name: result_hash[:name],
           display_name: result_hash[:display_name],
           status: case result_hash[:status]
-                  when 'not_run' then HLK::TestResultStatus::NotRun
+                  when 'not_run', 'skipped' then HLK::TestResultStatus::NotRun
                   when 'running' then HLK::TestResultStatus::Running
                   when 'passed' then HLK::TestResultStatus::Passed
                   when 'failed' then HLK::TestResultStatus::Failed
@@ -50,7 +51,7 @@ module AutoHCK
                   end,
           executionstate: HLK::ExecutionState::NotRunning,
           execution_time: result_hash[:duration].to_f,
-          is_skipped: false,
+          is_skipped: skipped,
           errata: result_hash[:known_issue],
           last_result: result_hash,
           dump_path: result_hash[:dump_path],
