@@ -8,7 +8,8 @@ module AutoHCK
     class TestExecutor
       include Helper
 
-      attr_reader :results, :context
+      attr_reader :results, :context, :project, :clients, :tools,
+                  :command_execution_manager, :step_handler
 
       def test_results
         @results.map { |r| Models::TestResult.from_functest(r) }
@@ -82,17 +83,18 @@ module AutoHCK
 
       def summary
         total = @results.length
-        passed, failed, passed_with_known_issue = result_counts
+        passed, failed, passed_with_known_issue, skipped = result_counts
 
         @logger.info('')
         log_section('TEST SUMMARY')
         @logger.info("Total:               #{total}")
         @logger.info("Passed:              #{passed}")
         @logger.info("Passed (known issue): #{passed_with_known_issue}") if passed_with_known_issue.positive?
+        @logger.info("Skipped:             #{skipped}") if skipped.positive?
         @logger.info("Failed:              #{failed}")
         @logger.info('-' * 80)
 
-        { total: total, passed: passed, failed: failed,
+        { total: total, passed: passed, failed: failed, skipped: skipped,
           passed_with_known_issue: passed_with_known_issue, results: @results }
       end
 
@@ -116,31 +118,7 @@ module AutoHCK
         end
       end
 
-
       private
-
-      def run_step(step, step_result, desc)
-        execution = @step_handler.execute_step(step)
-        step_result[:status] = execution.status
-        step_result[:error] = execution.error if execution.error
-        if execution.status == 'passed'
-          @logger.info("  PASS: #{desc}")
-        elsif step.ignore_errors
-          @logger.warn("  FAIL (ignored): #{desc} - #{execution.error}")
-        else
-          @logger.error("  FAIL: #{desc} - #{execution.error}")
-        end
-        execution
-      rescue StandardError => e
-        step_result[:status] = 'failed'
-        step_result[:error] = e.message
-        @logger.error("  FAIL: #{desc} - #{e.message}")
-        raise
-      ensure
-        branch_results = @step_handler.last_branch_results
-        step_result[:branches] = branch_results if branch_results
-      end
-
 
       def log_test_description(test)
         @logger.info("Description: #{@context.substitute_variables(test.description)}") if test.description
@@ -163,6 +141,7 @@ module AutoHCK
       def summary_status(result)
         return 'Passed (known issue)' if result[:known_issue]
         return 'Passed' if result[:status] == 'passed'
+        return 'Skipped' if result[:status] == 'skipped'
         return 'Failed' if result[:status] == 'failed'
         return 'Running' if result[:status] == 'running'
 
@@ -181,22 +160,26 @@ module AutoHCK
 
       def tests_stats
         total = @results.length
-        passed, failed, passed_with_known_issue = result_counts
+        passed, failed, passed_with_known_issue, skipped = result_counts
+        completed = passed + passed_with_known_issue + failed + skipped
 
         { 'current' => @current_test, 'passed' => passed,
           'passed_with_known_issue' => passed_with_known_issue,
-          'failed' => failed, 'inqueue' => total - passed - passed_with_known_issue - failed,
-          'currentcount' => passed + passed_with_known_issue + failed + 1, 'total' => total }
+          'failed' => failed, 'skipped' => skipped,
+          'inqueue' => total - completed,
+          'currentcount' => completed + 1, 'total' => total }
       end
 
-      # [passed, failed, passed_with_known_issue] counts. A result counts as
-      # passed/failed only when it has no known_issue; known_issue results are
-      # reported separately regardless of their underlying pass/fail status.
+      # [passed, failed, passed_with_known_issue, skipped] counts. A result
+      # counts as passed/failed only when it has no known_issue; known_issue
+      # results are reported separately regardless of their underlying
+      # pass/fail status. Skipped tests are neither passed nor failed.
       def result_counts
         passed = @results.count { |r| r[:status] == 'passed' && r[:known_issue].nil? }
         failed = @results.count { |r| r[:status] == 'failed' && r[:known_issue].nil? }
         passed_with_known_issue = @results.count { |r| !r[:known_issue].nil? }
-        [passed, failed, passed_with_known_issue]
+        skipped = @results.count { |r| r[:status] == 'skipped' }
+        [passed, failed, passed_with_known_issue, skipped]
       end
 
       def create_local_test_copy(test)
@@ -268,6 +251,10 @@ module AutoHCK
         save_snapshot_if_needed(test)
         result[:status] = 'passed'
         @logger.info("PASSED: #{test.name}")
+      rescue TestSkipped => e
+        result[:status] = 'skipped'
+        result[:skip_reason] = e.message
+        @logger.info("SKIPPED: #{test.name} - #{e.message}")
       rescue StandardError => e
         result[:status] = 'failed'
         result[:error] = e.message
@@ -278,10 +265,13 @@ module AutoHCK
       # clients, then fails the test right away if any step (including
       # pre_test_commands, cleanup, and parallel branches) targets an
       # undeclared client or violates a parallel execution constraint.
+      # Dynamic tests own their steps in Ruby, so JSON step validation is skipped.
       def prepare_test_clients!(test)
         raise EngineError, "Test '#{test.name}' has an empty clients list" if test.clients.empty?
 
         @command_execution_manager.scope_to_test(test.clients)
+        return if test.dynamic
+
         validate_step_clients!(test)
         validate_parallel_blocks!(test)
       end
@@ -423,6 +413,8 @@ module AutoHCK
       end
 
       def execute_test_steps(test, result)
+        return dynamic_impl_for(test).execute_test_steps(test, result) if test.dynamic
+
         test.test_steps.each_with_index { |step, index| execute_test_step(step, index, result[:steps]) }
       end
 
@@ -462,6 +454,28 @@ module AutoHCK
         @created_tags << tag
       end
 
+      def run_step(step, step_result, desc)
+        execution = @step_handler.execute_step(step)
+        step_result[:status] = execution.status
+        step_result[:error] = execution.error if execution.error
+        if execution.status == 'passed'
+          @logger.info("  PASS: #{desc}")
+        elsif step.ignore_errors
+          @logger.warn("  FAIL (ignored): #{desc} - #{execution.error}")
+        else
+          @logger.error("  FAIL: #{desc} - #{execution.error}")
+        end
+        execution
+      rescue StandardError => e
+        step_result[:status] = 'failed'
+        step_result[:error] = e.message
+        @logger.error("  FAIL: #{desc} - #{e.message}")
+        raise
+      ensure
+        branch_results = @step_handler.last_branch_results
+        step_result[:branches] = branch_results if branch_results
+      end
+
       def log_section(title)
         @logger.info('=' * 80)
         @logger.info(title)
@@ -469,6 +483,7 @@ module AutoHCK
       end
 
       def run_pre_test_commands(test)
+        return dynamic_impl_for(test).run_pre_test_commands(test) if test.dynamic
         return if test.pre_test_commands.empty?
 
         @logger.info('Running pre-test commands...')
@@ -483,6 +498,7 @@ module AutoHCK
       end
 
       def run_cleanup(test)
+        return run_dynamic_cleanup(test) if test.dynamic
         return if test.cleanup.empty?
 
         @logger.info('Running cleanup steps...')
@@ -491,6 +507,18 @@ module AutoHCK
         rescue StandardError => e
           @logger.warn("Cleanup step failed (ignoring): #{e.message}")
         end
+      end
+
+      def run_dynamic_cleanup(test)
+        @logger.info('Running dynamic test cleanup...')
+        dynamic_impl_for(test).run_cleanup(test)
+      rescue StandardError => e
+        @logger.warn("Dynamic cleanup failed (ignoring): #{e.message}")
+      end
+
+      def dynamic_impl_for(test)
+        @dynamic_impls ||= {}
+        @dynamic_impls[test.name] ||= TestLoader.load_dynamic_test_class(test).new(self)
       end
 
       def collect_memory_dumps(test_name)

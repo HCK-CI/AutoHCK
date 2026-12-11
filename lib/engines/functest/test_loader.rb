@@ -30,7 +30,9 @@ module AutoHCK
 
         @logger.info("Loading test case: #{test_path}")
         definition = AutoHCK::Helper::Json.read_json(test_path, @logger)
+        validate_test_steps_presence!(definition)
         resolve_test_paths(definition)
+        attach_dynamic_path!(definition, test_path)
         TestCase.from_hash(definition)
       end
 
@@ -39,7 +41,46 @@ module AutoHCK
         suite.tests.map { |test_name| load_test(test_name) }
       end
 
+      # Resolves and validates the DynamicTest subclass for a dynamic case via
+      # the path-bound DynamicTests registry (see DynamicTests.register).
+      def self.load_dynamic_test_class(test)
+        raise EngineError, "Test '#{test.name}' is not dynamic" unless test.dynamic
+
+        path = test.dynamic_path
+        raise InvalidConfigFile, "Dynamic test path missing for '#{test.name}'" if path.nil? || path.empty?
+
+        require path
+        DynamicTests.lookup(path)
+      end
+
+      def load_dynamic_test_class(test)
+        self.class.load_dynamic_test_class(test)
+      end
+
       private
+
+      # Ordinary JSON cases must declare test_steps. Dynamic cases may omit it
+      # (Ruby owns the steps). An empty default would otherwise make omission
+      # look like a valid no-op that passes.
+      def validate_test_steps_presence!(definition)
+        return if definition['dynamic']
+        return if definition.key?('test_steps')
+
+        name = definition['name'] || 'unknown'
+        raise InvalidConfigFile, "Test case '#{name}' must include test_steps"
+      end
+
+      def attach_dynamic_path!(definition, test_path)
+        return unless definition['dynamic']
+
+        ruby_path = test_path.sub(/\.json\z/, '.rb')
+        unless File.exist?(ruby_path)
+          raise InvalidConfigFile, "Dynamic test '#{definition['name']}' requires #{ruby_path}"
+        end
+
+        definition['dynamic_path'] = File.expand_path(ruby_path)
+        @logger.info("Dynamic test Ruby implementation: #{definition['dynamic_path']}")
+      end
 
       def resolve_test_paths(definition)
         STEP_COLLECTIONS.each do |collection|
