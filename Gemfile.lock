@@ -148,7 +148,7 @@ GEM
     rubydex (0.4.4-x86_64-linux)
     rubyntlm (0.6.8)
       base64
-    rubyzip (3.7.0)
+    rubyzip (3.7.1)
     sawyer (0.9.3)
       addressable (>= 2.3.5)
       faraday (>= 0.17.3, < 3)
