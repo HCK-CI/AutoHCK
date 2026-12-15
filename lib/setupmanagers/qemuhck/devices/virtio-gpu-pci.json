@@ -1,0 +1,6 @@
+{
+  "name": "virtio-gpu-pci",
+  "type": "gpu",
+  "need_pci_bus": true,
+  "command_line": ["-device virtio-gpu-pci@device_options@@virtio_vectors_param@@iommu_device_param@,edid=off,bus=@bus_name@.0"]
+}
