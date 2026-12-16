@@ -3,6 +3,14 @@
 require_relative '../../../lib/all'
 
 describe AutoHCK::QemuMachine do
+  it 'honors the per-VM share opt-out when the host has a default share' do
+    machine = described_class.allocate
+    machine.instance_variable_set(:@config, { 'share_on_host_path' => '/host/share' })
+    machine.instance_variable_set(:@options, { 'share_on_host_path' => false })
+    expect(machine).not_to receive(:read_device)
+    machine.process_optional_hck_network
+  end
+
   describe '#validate_run_opts' do
     let(:machine) { described_class.allocate }
 
