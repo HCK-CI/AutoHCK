@@ -157,6 +157,14 @@ module AutoHCK
     prop :latest_session, T::Boolean, default: false
     prop :category, T.nilable(String)
     prop :testcase, T.nilable(String)
+    # Property name => environment variable. Defaults keep the historical
+    # JUnit names (fmf_node, tmt_job_id, testing_farm_request_id).
+    JUNIT_ENV_DEFAULTS = {
+      'fmf_node' => 'TMT_TEST_NAME',
+      'tmt_job_id' => 'TMT_JOB_ID',
+      'testing_farm_request_id' => 'TESTING_FARM_REQUEST_ID'
+    }.freeze
+    prop :junit_env, T::Hash[String, String], factory: -> { JUNIT_ENV_DEFAULTS.dup }
     prop :drive_aio_state, T.nilable(String)
     prop :discard_unmap, T::Boolean, default: false
     prop :discard_granularity, T.nilable(String)
@@ -170,6 +178,18 @@ module AutoHCK
     def apply_discard_granularity(value)
       self.discard_unmap = true if value
       self.discard_granularity = value
+    end
+
+    # ENV records the variable under its own name. PROPERTY=ENV sets the
+    # property name, which is how the defaults differ from the variable names.
+    sig { params(spec: String).void }
+    def apply_junit_env(spec)
+      property, env_name = spec.include?('=') ? spec.split('=', 2) : [spec.downcase, spec]
+      if property.to_s.empty? || env_name.to_s.empty?
+        raise AutoHCKError, "Invalid --junit-env format: #{spec} (expected ENV or PROPERTY=ENV)"
+      end
+
+      self.junit_env = junit_env.merge(property => env_name)
     end
 
     def aio_native=(value)
@@ -404,6 +424,13 @@ module AutoHCK
 
         self.test_params = test_params.merge(key => value)
       end
+
+      parser.on('--junit-env <ENV|PROPERTY=ENV>', String,
+                'Copy an environment variable into JUnit properties (can be repeated).',
+                'ENV records the variable under its own name; PROPERTY=ENV sets the property name.',
+                'Defaults: fmf_node=TMT_TEST_NAME, tmt_job_id=TMT_JOB_ID,',
+                'testing_farm_request_id=TESTING_FARM_REQUEST_ID. Unset variables are omitted.',
+                &method(:apply_junit_env))
     end
     # rubocop:enable Metrics/AbcSize, Metrics/MethodLength
   end
