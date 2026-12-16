@@ -82,7 +82,8 @@ module AutoHCK
 
             qemu = run_qemu(scope, pgroup:)
             begin
-              fails_quickly = check_fails_too_quickly(qemu.close.exitstatus)
+              @exit_status = qemu.close
+              fails_quickly = check_fails_too_quickly(@exit_status.exitstatus)
               raise QemuRunError, 'QEMU fails repeated too quickly' if fails_quickly
             ensure
               if qemu.status.nil?
@@ -102,6 +103,12 @@ module AutoHCK
 
       def alive?
         @qemu_thread.alive?
+      end
+
+      def wait_for_success(timeout = nil)
+        raise QemuRunError, "#{@run_name} did not shut down in time" unless wait(timeout)
+
+        raise QemuRunError, "#{@run_name} exited unsuccessfully: #{@exit_status}" unless @exit_status&.success?
       end
 
       def soft_abort
@@ -269,11 +276,15 @@ module AutoHCK
 
       return unless @fw['nvram']
 
+      @fw['nvram'] = @options['nvram_path'] || copy_default_nvram
+      @machine_options << 'pflash1=pflash_vars'
+    end
+
+    def copy_default_nvram
       nvram = "#{@workspace_path}/#{@fw_name}_#{@id}_cl#{@client_id}.nvram"
       @logger.info("FW #{@fw_name} has NVRAM. Creating local copy #{@fw['nvram']} -> #{nvram}")
       FileUtils.cp(@fw['nvram'], nvram)
-      @fw['nvram'] = nvram
-      @machine_options << 'pflash1=pflash_vars'
+      nvram
     end
 
     def option_config(option)
@@ -688,6 +699,8 @@ module AutoHCK
     end
 
     def process_optional_hck_network
+      return if @options['share_on_host_path'] == false
+
       path = @options['share_on_host_path'] || @config['share_on_host_path']
       return unless path
 
@@ -845,7 +858,7 @@ module AutoHCK
       end
 
       if @fw['nvram']
-        cmd << "-blockdev node-name=pflash_vars,driver=file,filename=#{@fw['nvram']}"
+        cmd << "-blockdev node-name=pflash_vars,driver=file,filename=#{@fw['nvram'].shellescape}"
         cmd << '-global driver=cfi.pflash01,property=secure,value=on'
       end
 
@@ -974,8 +987,8 @@ module AutoHCK
       @sm.delete_boot_snapshot
     end
 
-    def snapshot_path(tag)
-      @sm.tag_snapshot_path(tag)
+    def snapshot_path(tag = nil)
+      tag ? @sm.tag_snapshot_path(tag) : @sm.boot_snapshot_path
     end
 
     # Renames the current boot overlay to a named tag. The VM must already

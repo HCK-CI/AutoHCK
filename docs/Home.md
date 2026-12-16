@@ -192,6 +192,12 @@ bin/auto_hck test --latest-session
 bin/triggers_check --diff /path/to/diff.txt --triggers /path/to/triggers.yml
 ```
 
+### LoadGen on Windows Server 2025 SVVP
+
+Build the Studio, CL1–CL3, and the [SVVP domain controller](Image-Installation.md#svvp-domain-controller) before running `test --svvp -p Win2025x64_gui_svvp`. Use the same `domain_password` that built the DC. AutoHCK joins the clients at test setup and runs Set Machine Policies, Start Test for Server, and Reset Machine Policies in order.
+
+Saved sessions reuse their DC overlay and NVRAM. Keep the backing image and workspace while you need to resume.
+
 ### Workspace
 
 When starting AutoHCK a session workspace will be created inside the workspace directory configured in `config.json` at the path:

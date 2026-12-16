@@ -46,11 +46,14 @@ module AutoHCK
       @tools.update_filters(filters_path)
     end
 
-    def connect
+    def connect(local_accounts: false)
       retries ||= 0
       begin
         @logger.info('Initiating connection to studio')
-        @tools = Tools.new(@project, @ip_getter.call, @clients)
+        # Use the same client credentials for domain setup and driver uploads.
+        local_user = @project.config.fetch('windows_username') if local_accounts
+        endpoints = Tools.client_endpoints(@clients, local_user:)
+        @tools = Tools.new(@project, @ip_getter.call, clients_addrs: endpoints)
       rescue Errno::ECONNREFUSED, Errno::EHOSTUNREACH, RToolsHCKConnectionError
         raise StudioConnectError, 'Initiating connection to studio failed'
       end
@@ -73,11 +76,11 @@ module AutoHCK
       @runner.keep_snapshot
     end
 
-    def configure(clients)
+    def configure(clients, local_accounts: false)
       @clients = clients
       @logger.info('Waiting for studio to load...')
       sleep 5 until up?
-      connect
+      connect(local_accounts:)
       verify_tools
       update_filters
       return if @project.restored?
