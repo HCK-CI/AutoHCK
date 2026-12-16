@@ -179,7 +179,8 @@ module AutoHCK
       attach_iso_list: [],
       temporary_devices: [],
       dump_only: false,
-      secure: false
+      secure: false,
+      world_net: false
     }.freeze
 
     MACHINE_JSON = 'lib/setupmanagers/qemuhck/machine.json'
@@ -738,7 +739,7 @@ module AutoHCK
 
       process_optional_hck_network
 
-      return unless @options['client_id'].zero? || option_config('client_world_net')
+      return unless @options['client_id'].zero? || option_config('client_world_net') || @run_opts[:world_net]
 
       process_generic_hck_network('world_net_device', :world_device_command)
     end
