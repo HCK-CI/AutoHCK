@@ -48,13 +48,22 @@ describe AutoHCK::CLI do
       'fmf_node' => 'TMT_TEST_NAME'
     )
   end
+
+  it 'captures the full command line at parse time' do
+    cli = described_class.new
+    argv = ['functest', '-p', 'Win2025x64', '--category', 'dummy']
+    cli.parse(argv)
+
+    expect(cli.command_line).to eq(Shellwords.join([$PROGRAM_NAME, *argv]))
+  end
 end
 
 describe AutoHCK::JUnit do
   subject(:junit) { described_class.allocate }
 
   let(:test_options) { AutoHCK::CliTestOptions.new }
-  let(:project) { instance_double(AutoHCK::Project, options: instance_double(AutoHCK::CLI, test: test_options)) }
+  let(:cli) { instance_double(AutoHCK::CLI, test: test_options, command_line: nil) }
+  let(:project) { instance_double(AutoHCK::Project, options: cli) }
 
   before { junit.instance_variable_set(:@project, project) }
 
@@ -82,5 +91,11 @@ describe AutoHCK::JUnit do
     ENV['BUILD_URL'] = 'https://ci.example/build/1'
 
     expect(junit.invocation_properties['build_url']).to eq('https://ci.example/build/1')
+  end
+
+  it 'includes the full CLI command line when captured' do
+    allow(cli).to receive(:command_line).and_return("#{$PROGRAM_NAME} functest -p Win2025x64")
+
+    expect(junit.invocation_properties['cli']).to eq("#{$PROGRAM_NAME} functest -p Win2025x64")
   end
 end
