@@ -51,16 +51,18 @@ module AutoHCK
     end
 
     # category / testcase identify the invocation (each per-case run passes a
-    # distinct --testcase list). Other properties are environment variables
-    # selected by --junit-env. The default map keeps the historical names:
-    # TMT_TEST_NAME as fmf_node, TMT_JOB_ID as tmt_job_id, and
-    # TESTING_FARM_REQUEST_ID as testing_farm_request_id. Unset variables
-    # are omitted, including for manual invocations.
+    # distinct --testcase list). cli is the full command line captured at
+    # parse time. Other properties are environment variables selected by
+    # --junit-env. The default map keeps the historical names: TMT_TEST_NAME
+    # as fmf_node, TMT_JOB_ID as tmt_job_id, and TESTING_FARM_REQUEST_ID as
+    # testing_farm_request_id. Unset variables are omitted, including for
+    # manual invocations.
     def invocation_properties
       test_options = @project.options.test
       properties = {
         'category' => test_options&.category,
-        'testcase' => test_options&.testcase
+        'testcase' => test_options&.testcase,
+        'cli' => @project.options.command_line
       }
       env_map = test_options&.junit_env || CliTestOptions::JUNIT_ENV_DEFAULTS
       env_map.each do |name, env_name|

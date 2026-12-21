@@ -496,6 +496,7 @@ module AutoHCK
     prop :common, CliCommonOptions, factory: -> { CliCommonOptions.new }
     prop :install, CliInstallOptions, factory: -> { CliInstallOptions.new }
     prop :mode, T.nilable(String), default: nil
+    prop :command_line, T.nilable(String), default: nil
 
     sig { returns(T::Hash[String, OptionParser]) }
     def sub_parser
@@ -513,6 +514,7 @@ module AutoHCK
 
     sig { params(args: T::Array[String]).returns(T::Array[String]) }
     def parse(args)
+      self.command_line = Shellwords.join([$PROGRAM_NAME, *args])
       left = parser.order(args)
       self.mode = left.shift
       if mode.nil?
