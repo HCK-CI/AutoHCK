@@ -656,7 +656,7 @@ The following files are written by functest:
 | `junit.xml` | JUnit-format results |
 | `results.html` | HTML results report |
 | `results.yaml` | YAML results report |
-| `<test_name>_minidumps.zip` | Minidump archive collected from `%SystemRoot%\Minidump` after each test; only created if dumps exist |
+| `memory_dump_<test_name>.zip` | After each test, Functest collects any minidumps from `%SystemRoot%\Minidump` and uploads the ZIP as `Minidump_<safe_test_name>.zip` alongside the per-test JSON. |
 
 The workspace also contains setup manager infrastructure files (`qemuhck.txt`, `pid`, `swtpm_*`, `uefi_*`, etc.).
 

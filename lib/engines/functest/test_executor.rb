@@ -232,9 +232,13 @@ module AutoHCK
       # rubocop:enable Metrics/AbcSize
 
       def save_result(result, test)
-        r_name = "Result_#{test.safe_name}.json"
+        safe_name = test.safe_name
+        r_name = "Result_#{safe_name}.json"
         File.write("#{@project.workspace_path}/#{r_name}", JSON.pretty_generate(result))
         @project.result_uploader.upload_file("#{@project.workspace_path}/#{r_name}", r_name)
+
+        dump_path = result[:dump_path]
+        @project.result_uploader.upload_file(dump_path, "Minidump_#{safe_name}.zip") if dump_path
 
         update_summary_results_log
 
