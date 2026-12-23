@@ -444,7 +444,21 @@ module AutoHCK
                            '@test_netdev_id@' => @nm.test_device_ifname,
                            '@storage_dev_id@' => format('%02d', @sm.dev_id)
                          }, device_define_variables,
-                         spare_pcie_root_port_replacement_map)
+                         spare_pcie_root_port_replacement_map,
+                         storage_test_image_replacement_map)
+    end
+
+    # Exposes each attached storage test image path (@test_image_path@ for the
+    # first image and @test_image_path_0@, @test_image_path_1@, ... per device)
+    # so tests do not hardcode the workspace filename or format.
+    def storage_test_image_replacement_map
+      return {} if @sm.test_image_paths.empty?
+
+      map = { '@test_image_path@' => @sm.test_image_paths.first.to_s }
+      @sm.test_image_paths.each_with_index do |path, i|
+        map["@test_image_path_#{i}@"] = path.to_s
+      end
+      map
     end
 
     # Exposes each spare pcie-root-port's bus id (e.g. @spare_pcie_root_port_0@ => "root5.0")
@@ -797,6 +811,7 @@ module AutoHCK
     def process_device_commands
       @device_commands = []
       @pcim.reset
+      @sm.reset
 
       process_hck_network_command
       process_storage_command

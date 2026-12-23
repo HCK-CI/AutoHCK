@@ -10,13 +10,13 @@ module AutoHCK
 
       IMAGE_FORMAT = 'qcow2'
 
-      attr_reader :dev_id
+      attr_reader :dev_id, :test_image_paths
 
       def initialize(id, client_id, qemu_config, qemu_options, logger)
         @id = id
         @client_id = client_id
         @logger = logger
-        @dev_id = 0
+        reset
 
         @workspace_path = qemu_options['workspace_path']
         @qemu_img_bin = qemu_config['qemu_img_bin']
@@ -25,12 +25,23 @@ module AutoHCK
         @iso_path = qemu_options['iso_path']
 
         @boot_image_path = Pathname.new(qemu_config['images_path']).join(qemu_options['image_name'])
-        @test_image_path = Pathname.new(@workspace_path).join("client#{@client_id}_test_image.#{@fs_test_image_format}")
+      end
+
+      def reset
+        @dev_id = 0
+        @test_image_paths = []
+      end
+
+      # Each storage device needs its own test image: two devices sharing one
+      # qcow2 makes QEMU fail on the image lock when it opens the second one
+      # read-write.
+      def test_image_path(dev_id)
+        Pathname.new(@workspace_path).join(
+          "client#{@client_id}_test_image_#{format('%02d', dev_id)}.#{@fs_test_image_format}"
+        )
       end
 
       def device_command_info(type, device, command_options, bus_name, qemu_replacement_map)
-        @dev_id += 1
-
         replacement_map = qemu_replacement_map.merge command_options
         device_command = replacement_map.merge({
                                                  '@bus_name@' => bus_name,
@@ -72,13 +83,13 @@ module AutoHCK
         File.write("#{@boot_image_path}.json", metadata.to_json)
       end
 
-      def create_test_image
+      def create_test_image(path)
         if File.exist?(@fs_test_image)
-          @logger.info("Coping test image for CL#{@client_id}")
-          FileUtils.cp(@fs_test_image, @test_image_path)
+          @logger.info("Coping test image for CL#{@client_id} (#{path})")
+          FileUtils.cp(@fs_test_image, path)
         else
-          @logger.info("Creating CL#{@client_id} test image")
-          create_image(@test_image_path, 30, @fs_test_image_format)
+          @logger.info("Creating CL#{@client_id} test image (#{path})")
+          create_image(path, 30, @fs_test_image_format)
         end
       end
 
@@ -108,6 +119,7 @@ module AutoHCK
       end
 
       def boot_device_command(device, run_opts, bus_name, qemu_replacement_map)
+        @dev_id += 1
         ensure_boot_image_ready(run_opts)
         image_path = boot_device_image_path(run_opts)
 
@@ -150,11 +162,15 @@ module AutoHCK
       end
 
       def test_device_command(device, bus_name, qemu_replacement_map)
-        create_test_image
+        @dev_id += 1
+        image_path = test_image_path(@dev_id)
+
+        create_test_image(image_path)
+        @test_image_paths << image_path
 
         options = {
           '@image_format@' => @fs_test_image_format,
-          '@image_path@' => @test_image_path,
+          '@image_path@' => image_path,
           '@bootindex@' => ''
         }
 
