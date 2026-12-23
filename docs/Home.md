@@ -109,6 +109,11 @@ Usage: auto_hck.rb test [test options]
         --virtiofs-cache <mode>       Set virtiofsd cache mode for the virtio-fs device (default: always)
         --pcie-spare-root-ports <N>   Allocate N extra empty pcie-root-ports at boot for later hotplug (q35 only, default: 0)
                                      Max N depends on QEMU
+        --cpu-maxcpus <N>             Set maxcpus for -smp (enables CPU hotplug when N > platform cpus)
+                                     Cannot be combined with --extend-max-cpu
+        --extend-max-cpu <N>          Add N CPU hotplug slots on top of the platform cpus (maxcpus = platform cpus + N)
+                                     Use this instead of --cpu-maxcpus to stay platform independent.
+                                     N must be >= 0; 0 is a no-op. Cannot be combined with --cpu-maxcpus
         --extensions <extensions_list>
                                      List of extensions for run test
         --net-test-speed <net_test_speed>
