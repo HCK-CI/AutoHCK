@@ -217,6 +217,7 @@ module AutoHCK
       @run_opts = {}
       @configured = false
       @spare_pcie_root_ports = []
+      @effective_cpu_maxcpus = T.let(nil, T.nilable(Integer))
     end
 
     sig { returns(T::Array[Models::CommandInfo]) }
@@ -329,6 +330,7 @@ module AutoHCK
       apply_drive_aio_state
       validate_drive_aio_state
       apply_cpu_options_config
+      resolve_cpu_maxcpus
       validate_cpu_maxcpus
       validate_vsm_state
       apply_vsm_state
@@ -366,16 +368,35 @@ module AutoHCK
       extra.split(',').each { |opt| @cpu_options << opt unless opt.empty? }
     end
 
-    def validate_cpu_maxcpus
+    # Effective -smp maxcpus: either the absolute --cpu-maxcpus value or the
+    # platform cpu_count extended by the relative --extend-max-cpu value.
+    # Computed once in init_config and used by every maxcpus consumer.
+    sig { returns(T.nilable(Integer)) }
+    attr_reader :effective_cpu_maxcpus
+
+    def resolve_cpu_maxcpus
       maxcpus = option_config('cpu_maxcpus')
+      extend_max_cpu = option_config('extend_max_cpu')
+      @effective_cpu_maxcpus = maxcpus
+
+      return if extend_max_cpu.nil?
+
+      raise QemuHCKError, '--extend-max-cpu cannot be combined with --cpu-maxcpus' unless maxcpus.nil?
+      raise QemuHCKError, '--extend-max-cpu must be a non-negative integer' if extend_max_cpu.negative?
+
+      @effective_cpu_maxcpus = option_config('cpu_count').to_i + extend_max_cpu
+    end
+
+    def validate_cpu_maxcpus
+      maxcpus = effective_cpu_maxcpus
       return unless maxcpus
 
-      raise QemuHCKError, '--cpu-maxcpus must be a positive integer' unless maxcpus.positive?
+      raise QemuHCKError, 'maxcpus must be a positive integer' unless maxcpus.positive?
 
       cpu_count = option_config('cpu_count')
       return unless cpu_count
 
-      raise QemuHCKError, "--cpu-maxcpus (#{maxcpus}) must be >= cpu_count (#{cpu_count})" if maxcpus < cpu_count
+      raise QemuHCKError, "maxcpus (#{maxcpus}) must be >= cpu_count (#{cpu_count})" if maxcpus < cpu_count
     end
 
     # This VSM configuration is supported only for 64-bit Windows guests.
@@ -549,7 +570,7 @@ module AutoHCK
       memory_gb = option_config('memory_gb')
       raise "NUMA topology requires at least 2 GB memory (got #{memory_gb})" if memory_gb < 2
 
-      total_cpus = option_config('cpu_maxcpus') || cpu_count
+      total_cpus = effective_cpu_maxcpus || cpu_count
       half_total = total_cpus / 2
       half_mem = memory_gb / 2
 
@@ -601,7 +622,7 @@ module AutoHCK
                                                '@cpu@' => option_config('cpu'),
                                                '@cpu_options@' => option_config('cpu_options'),
                                                '@cpu_count@' => option_config('cpu_count'),
-                                               '@cpu_maxcpus@' => option_config('cpu_maxcpus')&.to_s,
+                                               '@cpu_maxcpus@' => effective_cpu_maxcpus&.to_s,
                                                '@vnc_id@' => @vnc_id,
                                                '@vnc_port@' => @vnc_port,
                                                '@qemu_monitor_port@' => @monitor_port
@@ -812,7 +833,7 @@ module AutoHCK
     end
 
     def smp_option
-      maxcpus = option_config('cpu_maxcpus')
+      maxcpus = effective_cpu_maxcpus
       if maxcpus && maxcpus > option_config('cpu_count').to_i
         '-smp @cpu_count@,maxcpus=@cpu_maxcpus@,sockets=@cpu_maxcpus@,cores=1,threads=1'
       else

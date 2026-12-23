@@ -173,6 +173,7 @@ module AutoHCK
     prop :virtio_queues, T.nilable(Integer)
     prop :pcie_spare_root_ports, T.nilable(Integer)
     prop :cpu_maxcpus, T.nilable(Integer)
+    prop :extend_max_cpu, T.nilable(Integer)
     prop :test_params, T::Hash[String, String], default: {}
 
     def apply_discard_granularity(value)
@@ -190,6 +191,26 @@ module AutoHCK
       end
 
       self.junit_env = junit_env.merge(property => env_name)
+    end
+
+    # Absolute maxcpus. Mutually exclusive with the relative --extend-max-cpu,
+    # which derives maxcpus from the platform's cpu count.
+    sig { params(value: Integer).void }
+    def apply_cpu_maxcpus(value)
+      raise(AutoHCKError, '--cpu-maxcpus cannot be combined with --extend-max-cpu') unless extend_max_cpu.nil?
+      raise(AutoHCKError, '--cpu-maxcpus must be a positive integer') unless value.positive?
+
+      self.cpu_maxcpus = value
+    end
+
+    # CPU hotplug headroom relative to the platform's cpu count, so callers do
+    # not need to know how many CPUs a platform defines. 0 is a valid no-op.
+    sig { params(value: Integer).void }
+    def apply_extend_max_cpu(value)
+      raise(AutoHCKError, '--extend-max-cpu cannot be combined with --cpu-maxcpus') unless cpu_maxcpus.nil?
+      raise(AutoHCKError, '--extend-max-cpu must be a non-negative integer') if value.negative?
+
+      self.extend_max_cpu = value
     end
 
     def aio_native=(value)
@@ -416,7 +437,13 @@ module AutoHCK
                 &method(:pcie_spare_root_ports=))
       parser.on('--cpu-maxcpus <N>', Integer,
                 'Set maxcpus for -smp (enables CPU hotplug when N > platform cpus)',
-                &method(:cpu_maxcpus=))
+                'Cannot be combined with --extend-max-cpu',
+                &method(:apply_cpu_maxcpus))
+      parser.on('--extend-max-cpu <N>', Integer,
+                'Add N CPU hotplug slots on top of the platform cpus (maxcpus = platform cpus + N)',
+                'Use this instead of --cpu-maxcpus to stay platform independent.',
+                'N must be >= 0; 0 is a no-op. Cannot be combined with --cpu-maxcpus',
+                &method(:apply_extend_max_cpu))
       parser.on('--test-param KEY=VALUE', String,
                 'Set a test parameter (can be repeated, available as @KEY@ in test JSON)') do |kv|
         key, value = kv.split('=', 2)
