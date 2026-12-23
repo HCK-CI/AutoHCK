@@ -6,6 +6,7 @@ require_relative '../../../lib/engines/functest/test_context'
 require_relative '../../../lib/engines/functest/step_handler'
 require_relative '../../../lib/engines/functest/parallel_branch_runner'
 require_relative '../../../lib/engines/functest/test_executor'
+require_relative '../../../lib/resultuploaders/s3/s3'
 require 'tmpdir'
 
 describe AutoHCK::Functest::TestExecutor do
@@ -71,9 +72,9 @@ describe AutoHCK::Functest::TestExecutor do
     let(:result_name) { 'Result_NMI_BSOD.json' }
     let(:result_path) { File.join(workspace_path, result_name) }
     let(:dump_path) { nil }
+    let(:collector) { instance_double(AutoHCK::MemoryDumpCollector, collect: dump_path) }
 
     before do
-      collector = instance_double(AutoHCK::MemoryDumpCollector, collect: dump_path)
       allow(AutoHCK::MemoryDumpCollector).to receive(:new).and_return(collector)
     end
 
@@ -93,6 +94,33 @@ describe AutoHCK::Functest::TestExecutor do
         expect(result_uploader).to have_received(:upload_file).with(result_path, result_name).ordered
         expect(result_uploader).to have_received(:upload_file).with(dump_path, 'Minidump_NMI_BSOD.zip').ordered
         expect(JSON.parse(File.read(result_path))).to include('dump_path' => dump_path)
+      end
+
+      it 'finishes reporting and runs the next test after an S3 multipart upload failure' do
+        object = instance_double(Aws::S3::Object, upload_file: true, put: nil)
+        dump_object = instance_double(Aws::S3::Object)
+        allow(dump_object).to receive(:upload_file).and_raise(Aws::S3::MultipartUploadError, 'multipart upload failed')
+        bucket = instance_double(Aws::S3::Bucket, object: object)
+        allow(bucket).to receive(:object).with('results/Minidump_NMI_BSOD.zip').and_return(dump_object)
+
+        s3 = AutoHCK::S3.allocate
+        s3.instance_variable_set(:@bucket, bucket)
+        s3.instance_variable_set(:@path, 'results')
+        s3.instance_variable_set(:@logger, logger)
+        s3.instance_variable_set(:@filenames, [])
+        allow(s3).to receive(:generate_index)
+
+        uploader = AutoHCK::ResultUploader.allocate
+        uploader.instance_variable_set(:@connected_uploaders, { 's3' => s3 })
+        allow(project).to receive(:result_uploader).and_return(uploader)
+        allow(logger).to receive(:warn).and_call_original
+        allow(collector).to receive(:collect).with('follow_up').and_return(nil)
+        next_test = AutoHCK::Functest::TestCase.new(name: 'follow_up')
+
+        expect(executor.execute_tests([test, next_test])).to include(passed: 2, failed: 0)
+        expect(logger).to have_received(:warn).with(/S3 upload_file error: .*multipart upload failed/)
+        expect(File.read(File.join(workspace_path, 'logs.txt'))).to include('Passed: NMI BSOD', 'Passed: follow_up')
+        expect(project).to have_received(:generate_junit).twice
       end
     end
   end

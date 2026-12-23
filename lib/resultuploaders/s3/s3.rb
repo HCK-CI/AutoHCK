@@ -47,14 +47,14 @@ module AutoHCK
     end
 
     # The current exception handling only logs errors without any additional recovery or fallback mechanisms.
-    # Rescue only Aws::Errors::ServiceError and Seahorse::Client::NetworkingError,
+    # Rescue only Aws::Errors::ServiceError, Seahorse::Client::NetworkingError, and Aws::S3::MultipartUploadError,
     # as rescuing StandardError may suppress other programming errors (e.g., NoMethodError).
     # This approach focuses on handling networking errors and those reported by the storage service.
     # Future enhancements may include more robust error handling strategies and raising a special error class
     # instead of just logging when we need to handle errors in callers.
     def handle_exceptions(where)
       yield
-    rescue Aws::Errors::ServiceError, Seahorse::Client::NetworkingError => e
+    rescue Aws::Errors::ServiceError, Seahorse::Client::NetworkingError, Aws::S3::MultipartUploadError => e
       @logger.warn("S3 #{where} error: #{e.detailed_message}")
       false
     end
