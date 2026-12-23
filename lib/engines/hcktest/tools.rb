@@ -331,6 +331,18 @@ module AutoHCK
       retry
     end
 
+    def machine_system_summary(machine)
+      info = SysInfoParser.new.parse(get_machine_system_info(machine))
+      {
+        'Host' => info['Host Name'],
+        'OS' => "#{info['OS Name']} #{info['OS Version']}",
+        'System' => "#{info['System Manufacturer']} #{info['System Model']} #{info['System Type']}",
+        'CPU' => info['Processor(s)'].join(' '),
+        'Memory' => info['Total Physical Memory'],
+        'BIOS' => info['BIOS Version']
+      }
+    end
+
     def shutdown
       retry_tools_command(__method__) do
         act_with_tools(&:shutdown)

@@ -81,7 +81,7 @@ module AutoHCK
     end
 
     def clients_system_info
-      {}
+      @clients_system_info || {}
     end
 
     def init_tests
@@ -185,10 +185,19 @@ module AutoHCK
       FunctestTools.new(@project, clients_addrs)
     end
 
-    # Gets every client ready (wait online, install software/drivers)
+    # Gets every client ready and records its system information for reports.
     def prepare_clients
       threads = @clients.map { |client| Thread.new { client.prepare_machine(@tools) } }
       threads.each(&:join)
+      collect_clients_system_info
+    end
+
+    def collect_clients_system_info
+      @clients_system_info = @clients.each_with_object({}) do |client, info|
+        info[client.name] = @tools.machine_system_summary(client.name)
+      rescue StandardError => e
+        @logger.warn("Could not collect system information for #{client.name} (#{e.class}) #{e.message}")
+      end
     end
 
     def build_command_execution_manager

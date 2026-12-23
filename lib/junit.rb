@@ -74,7 +74,11 @@ module AutoHCK
 
     def run_properties
       project_properties.merge(setup_manager_properties).merge(engine_properties)
-                        .merge(invocation_properties)
+                        .merge(guest_os_properties).merge(invocation_properties)
+    end
+
+    def guest_os_properties
+      @project.engine.clients_system_info.to_h { |guest, info| ["guest.#{guest}.os", info['OS']] }
     end
 
     def tag

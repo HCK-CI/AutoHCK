@@ -543,31 +543,12 @@ module AutoHCK
         @project.result_uploader.upload_file(res['hostprojectpackagepath'], r_name)
       end
 
-      def build_system_info(info)
-        @clients_system_info ||= {}
-
-        system_info = {
-          'Host' => info['Host Name'],
-          'OS' => "#{info['OS Name']} #{info['OS Version']}",
-          'System' => "#{info['System Manufacturer']} #{info['System Model']} #{info['System Type']}",
-          'CPU' => info['Processor(s)'].join(' '),
-          'Memory' => info['Total Physical Memory'],
-          'BIOS' => info['BIOS Version']
-        }
-
-        @clients_system_info[info['Host Name']] = system_info
-      end
-
       def load_clients_system_info
-        parser = SysInfoParser.new
-
-        client_sysinfo = parser.parse(@tools.get_machine_system_info(@client.name))
-        build_system_info(client_sysinfo)
-
-        return if support_client.nil?
-
-        support_sysinfo = parser.parse(@tools.get_machine_system_info(support_client.name))
-        build_system_info(support_sysinfo)
+        @clients_system_info ||= {}
+        [@client, support_client].compact.each do |client|
+          info = @tools.machine_system_summary(client.name)
+          @clients_system_info[info['Host']] = info
+        end
       end
 
       sig { params(test: Models::HLK::Test, run_number: Integer, run_count: Integer).void }

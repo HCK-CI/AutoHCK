@@ -653,8 +653,8 @@ The following files are written by functest:
 |---|---|
 | `functest_results.json` | Full structured results: total, passed, failed, per-test status, per-step status, durations, error messages |
 | `<engine_tag>.log` | Full engine log (e.g. `Balloon-Win2025x64_gui.log` or `functest-Win2025x64_gui.log`) |
-| `junit.xml` | JUnit-format results |
-| `results.html` | HTML results report |
+| `junit.xml` | JUnit-format results with a `guest.<client>.os` property for each guest that reports its OS |
+| `results.html` | HTML results report with guest system information |
 | `results.yaml` | YAML results report |
 | `<test_name>_minidumps.zip` | Minidump archive collected from `%SystemRoot%\Minidump` after each test; only created if dumps exist |
 
