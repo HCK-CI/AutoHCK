@@ -14,6 +14,9 @@ module AutoHCK
       remove_gui: '',
       debug: '',
       no_reboot_after_bugcheck: '',
+      dc_name: '',
+      dc_domain: '',
+      dc_ip: '',
       vmnames: []
     }.freeze
 
