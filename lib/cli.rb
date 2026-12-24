@@ -494,7 +494,7 @@ module AutoHCK
                 &method(:platform=))
 
       parser.on('-f', '--force', TrueClass,
-                'Install all VM, replace studio if exist',
+                'Rebuild existing Studio and domain controller images',
                 &method(:force=))
 
       parser.on('--skip_client', TrueClass,

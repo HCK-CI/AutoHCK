@@ -10,6 +10,8 @@ module AutoHCK
     include Helper
 
     autoload_relative :Tests, 'tests'
+    autoload_relative :DomainAccount, 'domain_account'
+    autoload_relative :DomainPreparation, 'domain_preparation'
 
     attr_reader :config, :drivers, :platform, :extensions, :platform_clients
 
@@ -148,6 +150,14 @@ module AutoHCK
       @project.options.test.svvp ? svvp_target : whql_target
     end
 
+    def domain_mode?
+      @project.options.test.svvp && !@project.engine_platform.domain_controller.nil?
+    end
+
+    def resolve_test_parameter(value)
+      DomainAccount.resolve_parameter(value, @domain_account)
+    end
+
     def svvp_tests_config
       @svvp_info&.tests_config || []
     end
@@ -160,9 +170,24 @@ module AutoHCK
         'name' => primary_entry['name'],
         'type' => @svvp_info.type,
         'select_test_names' => @svvp_info.select_test_names,
-        'sequence_test_names' => @svvp_info.sequence_test_names,
-        'reject_test_names' => @svvp_info.reject_test_names
+        'sequence_test_names' => svvp_sequence_tests,
+        'reject_test_names' => svvp_rejected_tests
       }
+    end
+
+    def svvp_rejected_tests
+      return @svvp_info.reject_test_names unless domain_mode?
+
+      Array(@svvp_info.reject_test_names) - loadgen_sequence
+    end
+
+    def svvp_sequence_tests
+      names = @svvp_info.sequence_test_names
+      domain_mode? ? names : names - loadgen_sequence
+    end
+
+    def loadgen_sequence
+      @svvp_info.sequence_test_names.grep(/\ALoadGen Server Stress - /)
     end
 
     def whql_target
@@ -237,8 +262,7 @@ module AutoHCK
     end
 
     def configure_and_synchronize_clients
-      run_only = @project.options.test.manual && @project.options.test.driver_path.nil?
-
+      run_only = run_only?
       @clients.each_value do |client|
         client.configure(run_only:)
       end
@@ -247,14 +271,36 @@ module AutoHCK
       @clients.each_value(&:synchronize)
     end
 
-    def configure_setup_and_synchronize
-      return configure_and_synchronize_clients unless @studio.tools.nil?
+    def configure_setup_and_synchronize(boot_from_snapshot: false, create_snapshot: true, **_options)
+      initial_setup = @studio.tools.nil?
+      if domain_mode?
+        keep_setup_snapshots if initial_setup
+        prepare_domain_clients(allow_join: create_snapshot && !boot_from_snapshot)
+      else
+        configure_hlk_setup
+        keep_setup_snapshots if initial_setup
+      end
+      @project.save_session if initial_setup && !@project.restored?
+    end
 
-      @studio.configure(@project.engine_platform.clients)
+    def prepare_domain_clients(allow_join:)
+      preparation = DomainPreparation.new(@project, @clients.keys, @domain_controller_runner, @domain_account)
+      preparation.configure(@studio, allow_join:, wait_for_pool: !run_only?) { configure_hlk_setup }
+    end
+
+    def configure_hlk_setup
+      @studio.configure(@project.engine_platform.clients, local_accounts: domain_mode?) unless @studio.tools
       configure_and_synchronize_clients
+    end
+
+    def keep_setup_snapshots
       @studio.keep_snapshot
       @clients.each_value(&:keep_snapshot)
-      @project.save_session unless @project.restored?
+    end
+
+    def run_only?
+      options = @project.options.test
+      options.manual && options.driver_path.nil? && !(domain_mode? && @project.restored?)
     end
 
     def run_clients_and_configure_setup(scope, **opts)
@@ -263,11 +309,12 @@ module AutoHCK
         scope.transaction do |tmp_scope|
           run_clients tmp_scope, keep_alive: true, **opts
 
-          configure_setup_and_synchronize
+          configure_setup_and_synchronize(**opts)
         end
       rescue AutoHCKError => e
         @project.logger.warn("Running and configuring setup failed: (#{e.class}) #{e.message}")
-        raise e unless (retries += 1) < AUTOHCK_RETRIES
+        # A failed client join may already have changed the session's AD.
+        raise if domain_mode? || (retries += 1) >= AUTOHCK_RETRIES
 
         remove_clients_from_studio unless opts[:boot_from_snapshot]
         @project.logger.info('Trying again to run and configure setup')
@@ -362,6 +409,7 @@ module AutoHCK
         raise EngineError, 'HLK test target is not defined' unless @project.options.test.manual
 
         @project.logger.info('HLK test target is not defined, allow in manual mode')
+        @test_list = []
         return
       end
 
@@ -395,13 +443,13 @@ module AutoHCK
       # used to simplify the HLK process by reusing the created package and just fixing
       # the root cause of the failure without the need to run all other tests
       ex1 = rescue2return { run_tests_without_config }
-      ex2 = rescue2return { run_tests_with_config }
-      ex3 = rescue2return { @tests.create_project_package }
+      ex2 = rescue2return { run_tests_with_config } unless ex1 && domain_mode?
+      ex3 = rescue2return { @tests.create_project_package } if @tests
 
       # Sometimes results file missing filters for last test
       # After creating project package, all filters should be applied
       # Reload tests and update results to make sure the final report is correct
-      ex4 = rescue2return { @tests.update_tests_and_results }
+      ex4 = rescue2return { @tests.update_tests_and_results } if @tests
 
       # Propagate the first exception if any occurred; the most likely other exceptions are just
       # consequences of the first one and will be resolved after fixing the first root cause
@@ -410,11 +458,27 @@ module AutoHCK
 
     def auto_run
       ResourceScope.open do |scope|
+        start_domain_controller(scope) if domain_mode?
         run_studio(scope, **init_vm_options)
         sleep 5 until @studio.up?
 
         @project.restored? ? run_restored_session : run_fresh_session
       end
+    end
+
+    def start_domain_controller(scope)
+      @domain_account = DomainPreparation.validate_configuration!(@project)
+      manager = @project.setup_manager
+      verify_domain_client_images(manager) unless @project.restored?
+      @domain_controller_runner = manager.run_domain_controller(scope)
+    end
+
+    def verify_domain_client_images(manager)
+      names = @project.engine_platform.clients.values.map(&:name)
+      missing = names.reject { |name| manager.check_client_image_exist(name) }
+      return if missing.empty?
+
+      raise InvalidConfigFile, "Missing images for #{missing.join(', ')}. Run HCKInstall with clients enabled."
     end
 
     def run_tests_without_config
