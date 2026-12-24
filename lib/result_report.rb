@@ -28,7 +28,7 @@ module AutoHCK
         'tag' => @project.engine_tag,
         'status' => @project.status.to_s,
         'whiteboard' => @project.whiteboard,
-        'test_stats' => test_stats(test_steps),
+        'test_stats' => Models::TestResult.status_counts(test_steps),
         'test_steps' => test_steps,
         'url' => @project.result_uploader.url,
         'system_info' => {
@@ -36,32 +36,6 @@ module AutoHCK
           'host' => build_host_info
         },
         'sections' => DEFAULT_SECTIONS - @project.options.test.reject_report_sections
-      }
-    end
-
-    def count_status(run_steps, status = nil, errata: false)
-      run_steps.count do |t|
-        (status.nil? || t.send(status)) &&
-          (errata ? !t.errata.nil? : true) &&
-          t.executionstate == Models::HLK::ExecutionState::NotRunning
-      end
-    end
-
-    def test_stats(test_steps)
-      run_steps = test_steps.reject(&:is_skipped)
-      passed_with_errata = count_status(run_steps, nil, errata: true)
-      passed = count_status(run_steps, :passed?)
-      failed = count_status(run_steps, :failed?)
-
-      total = run_steps.count
-      skipped = test_steps.count(&:is_skipped)
-
-      {
-        'passed' => passed,
-        'passed_with_errata' => passed_with_errata,
-        'failed' => failed,
-        'inqueue' => total - passed - passed_with_errata - failed,
-        'skipped' => skipped
       }
     end
 

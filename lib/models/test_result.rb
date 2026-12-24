@@ -10,6 +10,8 @@ module AutoHCK
       extend Helper
       include HLK::TestResultStatusPredicates
 
+      PASSED_WITH_ERRATA = 'Passed (with errata)'
+
       const :name,             String
       const :display_name,     T.nilable(String), default: nil
       const :status,           HLK::TestResultStatus, override: true
@@ -21,6 +23,32 @@ module AutoHCK
       const :dump_path,        T.nilable(String)
       const :url,              T.nilable(String)
       const :estimatedruntime, String
+
+      def self.report_status(test)
+        return 'Skipped' if test.is_skipped
+
+        # HLK can report the previous run's status while a retry is in progress.
+        return test.executionstate.to_s unless test.executionstate == HLK::ExecutionState::NotRunning
+        return PASSED_WITH_ERRATA if test.failed? && test.errata
+
+        test.status.to_s
+      end
+
+      def self.status_counts(test_steps)
+        counts = test_steps.map { report_status(_1) }.tally
+        passed = counts.fetch('Passed', 0)
+        passed_with_errata = counts.fetch(PASSED_WITH_ERRATA, 0)
+        failed = counts.fetch('Failed', 0)
+        skipped = counts.fetch('Skipped', 0)
+
+        {
+          'passed' => passed,
+          'passed_with_errata' => passed_with_errata,
+          'failed' => failed,
+          'inqueue' => test_steps.size - passed - passed_with_errata - failed - skipped,
+          'skipped' => skipped
+        }
+      end
 
       def self.from_hlk_test(test)
         new(

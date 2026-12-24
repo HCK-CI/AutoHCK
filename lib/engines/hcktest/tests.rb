@@ -242,30 +242,16 @@ module AutoHCK
       end
 
       def tests_stats
-        cnt_passed = tests_stats_status_count(Models::HLK::TestResultStatus::Passed)
-        cnt_failed = tests_stats_status_count(Models::HLK::TestResultStatus::Failed)
-        total = @tests.count
+        stats = Models::TestResult.status_counts(@tests)
+        total = @tests.size
 
-        # 'inqueue' means tests that are in AutoHCK queue not in HCK queue
-        # as we run tests one by one, we don't have tests in HCK queue
-        { 'current' => current_test, 'passed' => cnt_passed,
-          'failed' => cnt_failed, 'inqueue' => total - cnt_passed - cnt_failed,
-          'skipped' => @playlist.rejected_test.count,
-          'currentcount' => cnt_passed + cnt_failed + 1, 'total' => total }
+        # Progress is based on selected tests. Rejected tests are reported separately.
+        stats.merge('current' => current_test, 'currentcount' => total - stats['inqueue'] + 1,
+                    'total' => total, 'skipped' => rejected_tests.size)
       end
 
       def test_result_finished?(result)
         %w[Passed Failed].include? result['status']
-      end
-
-      sig { params(status: Models::HLK::TestResultStatus).returns(Integer) }
-      def tests_stats_status_count(status)
-        # When test is running more than once HLK reports test['status'] = PASS/FAIL
-        # even when test is still running again. So we need to check test['executionstate']
-        # to be sure that test is really finished.
-        # Otherwise update_tests function can report test as finished multiple times
-        # just with different executionstate.
-        @tests.count { |test| test.status?(status) && test.executionstate == Models::HLK::ExecutionState::NotRunning }
       end
 
       def done_test_results
@@ -282,9 +268,9 @@ module AutoHCK
         update_summary_results_log
       end
 
-      def print_tests_stats
-        stats = tests_stats
-        @logger.info("<<< Passed: #{stats['passed']} | Failed: #{stats['failed']} | InQueue: #{stats['inqueue']}")
+      def print_tests_stats(stats)
+        @logger.info("<<< Passed: #{stats['passed']} | Passed (with errata): #{stats['passed_with_errata']} | " \
+                     "Failed: #{stats['failed']} | InQueue: #{stats['inqueue']}")
       end
 
       sig { params(test: Models::HLK::Test, test_result: T::Hash[String, T.untyped]).void }
@@ -322,10 +308,8 @@ module AutoHCK
 
       def summary_results_entries
         @tests.map do |test|
-          status = test.ex_status || test.status
-
           {
-            status: status.to_s,
+            status: test.ex_status || Models::TestResult.report_status(test),
             name: test.name,
             runtime: test.finished_at ? seconds_to_time(test.execution_time) : nil,
             estimationtime: test.estimatedruntime,
@@ -362,12 +346,10 @@ module AutoHCK
         File.write("#{@project.workspace_path}/#{r_name}", JSON.pretty_generate(test_result))
         @project.result_uploader.upload_file("#{@project.workspace_path}/#{r_name}", r_name)
 
-        if test.dump_path
-          r_name = "Minidump_#{test_instance_id}_#{testname}.zip"
-          @project.result_uploader.upload_file(test.dump_path, r_name)
-        end
+        return unless test.dump_path
 
-        update_summary_results_log
+        r_name = "Minidump_#{test_instance_id}_#{testname}.zip"
+        @project.result_uploader.upload_file(test.dump_path, r_name)
       end
 
       def delete_old_remote(test_name, result_instance_id)
@@ -404,7 +386,7 @@ module AutoHCK
         test.finished_at = DateTime.now
         archive_test_results(test, test_result)
         test.last_result = test_result
-        apply_errata_if_failed(test)
+        update_test_errata(test)
       end
 
       def collect_test_memory_dump(test)
@@ -413,14 +395,11 @@ module AutoHCK
         test.dump_path = collector.collect(test.id)
       end
 
-      def apply_errata_if_failed(test)
-        return unless test.failed?
+      def update_test_errata(test)
+        test.errata = test.failed? ? test_errata(test.name) : nil
+        return unless test.errata
 
-        errata = test_errata(test.name)
-        return unless errata
-
-        @logger.info("Test '#{test.name}' failed but has manual errata: #{errata}")
-        test.errata = errata
+        @logger.info("Test '#{test.name}' failed but has manual errata: #{test.errata}")
       end
 
       sig { params(result: T::Hash[String, T.untyped]).returns(Models::HLK::Test) }
@@ -433,8 +412,6 @@ module AutoHCK
       end
 
       def handle_finished_test_results(results)
-        @project.update_test_stats(tests_stats)
-
         results.each do |result|
           test = test_for_result(result)
           next if test.nil?
@@ -444,7 +421,11 @@ module AutoHCK
 
           @last_queued_test = nil if test.id == @last_queued_test&.id
         end
-        print_tests_stats
+
+        stats = tests_stats
+        @project.update_test_stats(stats)
+        print_tests_stats(stats)
+        update_summary_results_log
 
         @project.generate_result_report
         @project.generate_junit

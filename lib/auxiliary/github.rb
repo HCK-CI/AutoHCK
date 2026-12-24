@@ -71,15 +71,16 @@ module AutoHCK
     end
 
     def update(tests_stats, url = nil)
+      failed = tests_stats['failed']
       if tests_stats['current'].nil? && tests_stats['inqueue'].zero?
-        if tests_stats['failed'].zero?
+        if failed.zero?
           handle_success(url)
         else
-          handle_failure(tests_stats['failed'], tests_stats['passed'], url)
+          with_errata = tests_stats.fetch('passed_with_errata') { tests_stats.fetch('passed_with_known_issue', 0) }
+          handle_failure(failed, tests_stats['passed'] + with_errata, url)
         end
       else
-        handle_pending(tests_stats['currentcount'], tests_stats['total'],
-                       tests_stats['failed'], url)
+        handle_pending(tests_stats['currentcount'], tests_stats['total'], failed, url)
       end
     end
 
