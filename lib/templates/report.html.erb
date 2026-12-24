@@ -84,13 +84,14 @@
                     <% test_steps.each do |test| %>
                         <% next if test.is_skipped && !sections.include?('rejected_test') %>
                         <% row += 1 %>
-                        <% if test.is_skipped %>
+                        <% test_status = AutoHCK::Models::TestResult.report_status(test) %>
+                        <% if test_status == 'Skipped' %>
                         <tr class="table-warning">
-                        <% elsif test.errata %>
+                        <% elsif test_status == AutoHCK::Models::TestResult::PASSED_WITH_ERRATA %>
                         <tr class="table-info">
-                        <% elsif test.passed? %>
+                        <% elsif test_status == 'Passed' %>
                         <tr class="table-success">
-                        <% elsif test.failed? %>
+                        <% elsif test_status == 'Failed' %>
                         <tr class="table-danger">
                         <% else %>
                         <tr class="table-secondary">
@@ -102,13 +103,7 @@
                                 <% unless test.url.nil? %></a><% end %>
                             </td>
                             <td><%= test.estimatedruntime %></td>
-                            <td>
-                                <% if test.errata %>
-                                    Passed (with errata)
-                                <% else %>
-                                    <%= test.is_skipped ? 'Skipped' : test.status.to_s %>
-                                <% end %>
-                            </td>
+                            <td><%= test_status %></td>
                         </tr>
                     <% end %>
                 </tbody>
