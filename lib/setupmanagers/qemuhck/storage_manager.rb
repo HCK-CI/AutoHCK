@@ -17,6 +17,7 @@ module AutoHCK
         @client_id = client_id
         @logger = logger
         @dev_id = 0
+        @test_dev_id = 0
 
         @workspace_path = qemu_options['workspace_path']
         @qemu_img_bin = qemu_config['qemu_img_bin']
@@ -25,7 +26,17 @@ module AutoHCK
         @iso_path = qemu_options['iso_path']
 
         @boot_image_path = Pathname.new(qemu_config['images_path']).join(qemu_options['image_name'])
-        @test_image_path = Pathname.new(@workspace_path).join("client#{@client_id}_test_image.#{@fs_test_image_format}")
+      end
+
+      # Each storage device needs its own test image: two devices sharing one
+      # qcow2 makes QEMU fail on the image lock when it opens the second one
+      # read-write. The first device keeps the unsuffixed name so runs with a
+      # single storage driver, and test cases that reference the file by name,
+      # are unaffected.
+      def test_image_path(index)
+        suffix = index.zero? ? '' : "_#{index}"
+
+        Pathname.new(@workspace_path).join("client#{@client_id}_test_image#{suffix}.#{@fs_test_image_format}")
       end
 
       def device_command_info(type, device, command_options, bus_name, qemu_replacement_map)
@@ -72,13 +83,13 @@ module AutoHCK
         File.write("#{@boot_image_path}.json", metadata.to_json)
       end
 
-      def create_test_image
+      def create_test_image(path)
         if File.exist?(@fs_test_image)
-          @logger.info("Coping test image for CL#{@client_id}")
-          FileUtils.cp(@fs_test_image, @test_image_path)
+          @logger.info("Coping test image for CL#{@client_id} (#{path})")
+          FileUtils.cp(@fs_test_image, path)
         else
-          @logger.info("Creating CL#{@client_id} test image")
-          create_image(@test_image_path, 30, @fs_test_image_format)
+          @logger.info("Creating CL#{@client_id} test image (#{path})")
+          create_image(path, 30, @fs_test_image_format)
         end
       end
 
@@ -150,11 +161,14 @@ module AutoHCK
       end
 
       def test_device_command(device, bus_name, qemu_replacement_map)
-        create_test_image
+        image_path = test_image_path(@test_dev_id)
+        @test_dev_id += 1
+
+        create_test_image(image_path)
 
         options = {
           '@image_format@' => @fs_test_image_format,
-          '@image_path@' => @test_image_path,
+          '@image_path@' => image_path,
           '@bootindex@' => ''
         }
 
