@@ -10,7 +10,7 @@ module AutoHCK
     # entry keys: :status (required), :name (required),
     # :runtime (optional, actual executed time),
     # :estimationtime (optional, HLK estimate or functest timeout),
-    # :minidump (optional, shared marker when a dump was collected),
+    # :memory_dump (optional, shared marker when a dump was collected),
     # :started_at / :finished_at (optional, shared across engines),
     # :extra (optional suffix, e.g. HLK queued time)
     #
@@ -18,11 +18,11 @@ module AutoHCK
     # Actual runtime is appended as [runtime: ...] when set (after finish).
     # rubocop:disable Metrics/AbcSize,Metrics/CyclomaticComplexity,Metrics/ParameterLists,Metrics/PerceivedComplexity
     def self.format_line(status:, name:, runtime: nil, estimationtime: nil,
-                         minidump: false, started_at: nil, finished_at: nil, extra: nil)
+                         memory_dump: false, started_at: nil, finished_at: nil, extra: nil)
       line = "#{status}: #{name}"
       line += " [#{estimationtime}]" unless estimationtime.nil? || estimationtime.to_s.empty?
       line += " [runtime: #{runtime}]" unless runtime.nil? || runtime.to_s.empty?
-      line += '(with Minidump)' if minidump
+      line += ' (with Memory Dump)' if memory_dump
       line += extra.to_s
       line += " [Started time: #{started_at}]" unless started_at.nil? || started_at.to_s.empty?
       line += " [Finished time: #{finished_at}]" unless finished_at.nil? || finished_at.to_s.empty?
@@ -37,7 +37,7 @@ module AutoHCK
           name: entry.fetch(:name),
           runtime: entry[:runtime],
           estimationtime: entry[:estimationtime],
-          minidump: entry[:minidump],
+          memory_dump: entry[:memory_dump],
           started_at: entry[:started_at],
           finished_at: entry[:finished_at],
           extra: entry[:extra]
