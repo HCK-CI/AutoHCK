@@ -329,7 +329,7 @@ module AutoHCK
             name: test.name,
             runtime: test.finished_at ? seconds_to_time(test.execution_time) : nil,
             estimationtime: test.estimatedruntime,
-            minidump: !test.dump_path.nil?,
+            memory_dump: !test.dump_path.nil?,
             started_at: test.started_at,
             finished_at: test.finished_at,
             extra: test.queued_at ? " [Queued time: #{test.queued_at}]" : nil
@@ -363,7 +363,7 @@ module AutoHCK
         @project.result_uploader.upload_file("#{@project.workspace_path}/#{r_name}", r_name)
 
         if test.dump_path
-          r_name = "Minidump_#{test_instance_id}_#{testname}.zip"
+          r_name = "MemoryDump_#{test_instance_id}_#{testname}.zip"
           @project.result_uploader.upload_file(test.dump_path, r_name)
         end
 
@@ -371,7 +371,7 @@ module AutoHCK
       end
 
       def delete_old_remote(test_name, result_instance_id)
-        r_name = "Minidump_#{result_instance_id}_#{test_name}.zip"
+        r_name = "MemoryDump_#{result_instance_id}_#{test_name}.zip"
         @project.result_uploader.delete_file(r_name)
         r_name = "Result_#{result_instance_id}_#{test_name}.json"
         @project.result_uploader.delete_file(r_name)

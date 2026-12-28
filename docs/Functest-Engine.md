@@ -656,7 +656,7 @@ The following files are written by functest:
 | `junit.xml` | JUnit-format results with a `guest.<client>.os` property for each guest that reports its OS |
 | `results.html` | HTML results report with guest system information |
 | `results.yaml` | YAML results report |
-| `memory_dump_<test_name>.zip` | After each test, Functest collects any minidumps from `%SystemRoot%\Minidump` and uploads the ZIP as `Minidump_<safe_test_name>.zip` alongside the per-test JSON. |
+| `memory_dump_<test_name>.zip` | After each test, Functest collects available dumps from `%SystemRoot%\Minidump` and `%SystemRoot%\MEMORY.DMP` on all guests using SSH/SFTP or WinRM. It uploads one archive of the successful downloads as `MemoryDump_<safe_test_name>.zip` alongside the per-test JSON. |
 
 The workspace also contains setup manager infrastructure files (`qemuhck.txt`, `pid`, `swtpm_*`, `uefi_*`, etc.).
 

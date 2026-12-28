@@ -131,7 +131,7 @@ module AutoHCK
             name: result[:name],
             runtime: result[:end_time] ? seconds_to_time(result[:duration].round) : nil,
             estimationtime: result[:timeout] ? seconds_to_time(result[:timeout].to_i) : nil,
-            minidump: !result[:dump_path].nil?,
+            memory_dump: !result[:dump_path].nil?,
             started_at: result[:start_time],
             finished_at: result[:end_time]
           }
@@ -238,7 +238,7 @@ module AutoHCK
         @project.result_uploader.upload_file("#{@project.workspace_path}/#{r_name}", r_name)
 
         dump_path = result[:dump_path]
-        @project.result_uploader.upload_file(dump_path, "Minidump_#{safe_name}.zip") if dump_path
+        @project.result_uploader.upload_file(dump_path, "MemoryDump_#{safe_name}.zip") if dump_path
 
         update_summary_results_log
 

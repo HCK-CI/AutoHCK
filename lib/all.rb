@@ -20,6 +20,7 @@ module AutoHCK
   require 'tempfile'
   require 'time'
   require 'timeout'
+  require 'tmpdir'
   require 'uri'
   require 'net/sftp'
   require 'net/ssh'
