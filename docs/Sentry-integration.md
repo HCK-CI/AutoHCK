@@ -11,11 +11,11 @@ Sentry is a service that helps you monitor and fix crashes in real time. The ser
 
 ### [Self-Hosted Sentry](https://develop.sentry.dev/self-hosted/)
 
-1. Download sentry release from [GitHub](https://github.com/getsentry/onpremise/releases/latest).
+1. Download sentry release from [GitHub](https://github.com/getsentry/self-hosted/releases/latest).
 2. Extract the archive to the `/opt` directory for example. Sentry will load config from this directory.
 3. Run `./install.sh`.
 4. Update SMTP server config in `sentry/config.yml`.
-5. For integration with 3th-party services ([GitHub](https://develop.sentry.dev/integrations/github/)/[Slack](https://develop.sentry.dev/integrations/slack/)) update corresponding field in `sentry/config.yml`.
+5. For integration with third-party services ([GitHub](https://develop.sentry.dev/integrations/github/)/[Slack](https://develop.sentry.dev/integrations/slack/)) update corresponding field in `sentry/config.yml`.
 6. Use `docker-compose up -d` to start the sentry server.
 7. Setup HTTPS reverse proxy (optional, but required for integration with Slack, etc).
 8. Navigate to `http://<sentry_host>:9000/` or HTTPS proxy (if available).
