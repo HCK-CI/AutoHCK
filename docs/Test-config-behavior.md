@@ -2,13 +2,53 @@
 
 Test configuration provides the ability to configure guest/host before/after specific test runs.
 
+## Where it lives
+
+Test configuration is the **`tests_config`** array in a driver file,
+`lib/engines/hcktest/drivers/<driver>.json`. Each element of the array is one
+configuration block matched against test names.
+
+```json
+{
+  "name": "VirtIO SCSI Driver",
+  "device": "virtio-scsi-pci",
+  "inf": "vioscsi.inf",
+  "tests_config": [
+    {
+      "tests": ["Flush Test"],
+      "kits": ["HLK2004", "HLK2022"],
+      "skip_retry": true,
+      "errata": "Flush Test - known HLK failure on Windows Server 2022 and Windows 10 22H2"
+    },
+    {
+      "tests": [".*"],
+      "pre_test_commands": [
+        {
+          "desc": "Initialize Disk",
+          "guest_run": "Initialize-Disk -Number 1 -PartitionStyle GPT -ErrorAction SilentlyContinue; exit 0"
+        }
+      ]
+    }
+  ]
+}
+```
+
+Blocks are matched by regex, so several can apply to the same test. Use
+`"tests": [".*"]` for configuration that should apply to every test of that
+driver.
+
+For the authoritative field list and types, see `lib/models/test_config.rb`.
+
 ## Configuration Options
 
 Test configuration has the following options:
 
 - **tests** - List of tests where config should be applied (string parsed as a regex)
 - **secure** - Optional boolean to run guest in Secure Boot
+- **kits** - Optional list of kit names (e.g. `HLK2022`) limiting this block to those kits. Omit to apply to all kits
 - **parameters** - Array of HLK test parameter name/value pairs
+- **skip_retry** - Boolean (default `false`). When `true`, a matching test is not retried even if `--auto-retry-failed-tests` is in effect
+- **errata** - Optional string recording a known-failure justification for the matching test. Appears in the results and marks the failure as expected
 - **pre_test_commands** - Array of commands to run before test execution
 - **post_test_commands** - Array of commands to run after test execution
 

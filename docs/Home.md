@@ -19,6 +19,17 @@ Overall, the WHQL certification process can be helpful in ensuring that hardware
 
 See [Getting Started](Getting-Started.md) for prerequisites, dependency clones, configuration, and first-time validation steps.
 
+| Page | Covers |
+|---|---|
+| [Getting Started](Getting-Started.md) | Host prerequisites, dependencies, configuration |
+| [Naming convention](Naming-convention.md) | Choosing a platform; what the name suffixes mean |
+| [Image Installation](Image-Installation.md) | ISOs, product keys, answer files, running `install` |
+| [Gold images and overlays](Gold-Images.md) | What `install` produces, disk sizing, safe inspection |
+| [Resuming a session](Resuming-a-Session.md) | Bringing a finished run back up, retrieving dumps |
+| [Test config behavior](Test-config-behavior.md) | How test selection and filtering resolve |
+| [Functest engine](Functest-Engine.md) | The functional-test engine |
+| [Network namespace design](Network-Namespace-Design.md) | How AutoHCK runs QEMU without root |
+
 ## Usage
 
 Once everything is installed and configured, run AutoHCK from the repository root:
@@ -37,7 +48,17 @@ bin/auto_hck install --help
 
 ### CLI reference
 
-The following matches `bin/auto_hck --help` (common options plus subcommand summaries):
+The listing below is a **snapshot** and can lag the code. `bin/auto_hck --help`
+is always authoritative — if an option here is missing or differs, trust
+`--help`:
+
+```bash
+bin/auto_hck --help
+bin/auto_hck test --help
+bin/auto_hck install --help
+```
+
+Common options plus subcommand summaries:
 
 ```text
 Usage: auto_hck.rb [common options] <command> [command options]
@@ -57,6 +78,8 @@ Usage: auto_hck.rb [common options] <command> [command options]
     -v, --version                    Display version information and exit
     -w <path>                        Internal use only
         --whiteboard <text>          Custom text logged, added to HTML results and JUnit properties
+        --cleanup-workspace          Remove this run's workspace directory before exiting, after all
+                                     results have been generated and uploaded
     -h, --help                       Show this message
 Usage: auto_hck.rb test [test options]
 
@@ -135,6 +158,30 @@ Usage: auto_hck.rb test [test options]
         --query-output-file <path>   Write query output to the specified file in addition to the log
         --session <path>             Bring up a previous test session from its workspace path
         --latest-session             Bring up the most recent test session
+        --attach-devices <devices_list>
+                                     Comma-separated list of devices to attach to the Client system. Bypasses driver processing.
+                                     Use carefully, as invalid/duplicate devices can break the test environment.
+        --device-option DEVICE,prop=value[,...]
+                                     Add QEMU device properties for DEVICE (can be repeated; concatenated per device).
+                                     Example: --device-option virtio-net-pci,disable-legacy=on
+        --test-binaries-path <test_binaries_path>
+                                     Path to arbitrary binaries/content needed by the test (e.g. a third-party installer);
+                                     available to test steps as @test_binaries_path@ (used with functest engine).
+                                     When set without --driver-path, driver installation is skipped and configured
+                                     devices are attached without installing their driver package.
+        --category <test_suite_name> Run functest test suite (used with functest engine)
+        --testcase <test_case_names> Run specific functest test cases, comma-separated (used with functest engine)
+        --virtio-vectors <N>         Set MSI-X vectors on the virtio device under test.
+                                     Supported by all virtio-pci devices.
+                                     QEMU auto-assigns vectors; use this to override.
+        --virtio-queues <N>          Set virtqueues on the virtio device under test.
+                                     Supported devices: virtio-net-pci, virtio-scsi-pci, virtio-blk-pci.
+        --test-param KEY=VALUE       Set a test parameter (can be repeated, available as @KEY@ in test JSON)
+        --junit-env <ENV|PROPERTY=ENV>
+                                     Copy an environment variable into JUnit properties (can be repeated).
+                                     ENV records the variable under its own name; PROPERTY=ENV sets the property name.
+                                     Defaults: fmf_node=TMT_TEST_NAME, tmt_job_id=TMT_JOB_ID,
+                                     testing_farm_request_id=TESTING_FARM_REQUEST_ID. Unset variables are omitted.
     -h, --help                       Show this message
 Usage: auto_hck.rb install [install options]
 
@@ -183,6 +230,41 @@ In manual mode (`--manual`), AutoHCK performs the following steps:
 - Stop automatic test runs and start waiting for a manual exit
 - Stop VMs and save all run logs
 
+The "manual exit" wait is an interactive **Ruby console** (`binding.irb`) opened
+inside the running test engine, with the live `@project`, `@studio`, `@clients`
+and `@tests` objects in scope. While it is open the VMs stay up and reachable —
+each VM's VNC display and monitor port are recorded in the run log.
+
+Type `exit` and press ENTER to leave the console; AutoHCK then shuts the VMs down
+and writes the results.
+
+> Manual mode needs a **TTY**. Because the wait is `binding.irb`, end-of-file on
+> stdin ends it immediately — under `nohup`, CI, or with stdin redirected from
+> `/dev/null`, the session comes up and then tears straight back down within a
+> second, with no error. Use a real terminal, or `tmux` / `screen`.
+
+> The console **does not print results**. AutoHCK redirects `$stdout` to its
+> logger, so `puts` shows nothing and IRB's `=> value` line never appears — the
+> prompt simply advances. Expressions are still evaluated; write what you need
+> to a file, e.g. `File.write('/tmp/x', @project.workspace_path)`, and read it
+> from another shell.
+
+### Resuming a previous session
+
+```bash
+bin/auto_hck test --latest-session              # most recent session
+bin/auto_hck test --session <workspace path>    # a specific session
+```
+
+Resuming boots the same VMs from the run's retained overlays and reconnects the
+HLK environment, so you can investigate a finished run — retrieve a crash dump,
+read guest logs, or drive the HLK Studio UI. Resuming always forces manual mode,
+so it parks in the console rather than re-running tests.
+
+See [Resuming a session](Resuming-a-Session.md) for requirements, the IRB
+console, dump retrieval, and important caveats — in particular, resuming
+**overwrites** the run's `results.html`, `results.yaml` and log.
+
 ### Examples
 
 ```bash
@@ -219,7 +301,30 @@ Inside AutoHCK will save the following files:
 
 ### Cleanup
 
-This script deletes logs and snapshots from HCK runs that are more than 1 month old, the script can be run as a cron job in order to prevent autoHCK from filling the disk on the system.
+Workspaces are **not** self-cleaning. Each test run retains its VM disk overlays
+(roughly 3 GB for a single-driver run, more if a crash dump is captured) so that
+the session can be resumed later. Left alone they accumulate until the
+filesystem fills, which will stall every QEMU process on the host mid-write.
+
+Two ways to control this:
+
+```bash
+# 1. delete this run's workspace on exit, after results are generated and uploaded
+bin/auto_hck test -d <driver> -p <platform> --driver-path <path> --cleanup-workspace
+
+# 2. sweep run directories older than 30 days — suitable as a cron job
+bin/cleanup_workspace
+```
+
+`bin/cleanup_workspace` reads `workspace_path` from your configuration and
+removes timestamped run directories older than its cleanup interval (30 days by
+default).
+
+Deleting a workspace directory by hand is also safe. It only forfeits the
+ability to resume that session with `--latest-session` / `--session`; gold images
+live in `images_path` and are never touched by cleanup. See
+[Gold images and overlays](Gold-Images.md) and
+[Resuming a session](Resuming-a-Session.md).
 
 ## Authors
 

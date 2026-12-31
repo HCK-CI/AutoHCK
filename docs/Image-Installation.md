@@ -10,7 +10,12 @@ The install engine ships PowerShell setup scripts under `lib/engines/hckinstall/
 
 For more context on the original upstream workflow, see [HLK-Setup-Scripts](https://github.com/HCK-CI/HLK-Setup-Scripts).
 
-Finished qcow2 images are stored under `images_path` in `lib/setupmanagers/qemuhck/qemu_machine.json`. 
+Finished qcow2 images are stored under `images_path` in `lib/setupmanagers/qemuhck/qemu_machine.json`. These are **gold images**: permanent base images that every subsequent test run boots from via a disposable overlay, without modifying them. See [Gold images and overlays](Gold-Images.md).
+
+Before you begin, make sure you have picked the right platform —
+[Naming convention](Naming-convention.md) explains what the `_gui`, `_bios`,
+`_viommu`, `_vsm` and `_svvp` suffixes mean and which of them need their own
+separate images.
 
 ## Automatic installation preparation
 
@@ -18,13 +23,55 @@ Finished qcow2 images are stored under `images_path` in `lib/setupmanagers/qemuh
 
 If you configured `iso_path` in [Getting Started](Getting-Started.md#1-overridejson-preferred), the directory already exists. Otherwise create it and set `config.json` → `iso_path` first.
 
-1. **Obtain a Windows ISO** — use an ISO you already have, or download one from Microsoft ([Evaluation Center](https://www.microsoft.com/evalcenter/), [Software Download](https://www.microsoft.com/en-in/software-download)).
+1. **Obtain a Windows ISO.**
+
+   **Volume-licensed media is strongly preferred.** Use media from the Volume
+   Licensing Service Center, Visual Studio/MSDN subscriber downloads, or an ISO
+   you already hold a licence for.
+
+   Microsoft's [Evaluation Center](https://www.microsoft.com/evalcenter/) also
+   works, but *only if you configure it correctly* — see the warning below.
+   [Software Download](https://www.microsoft.com/en-in/software-download) is
+   another source for client releases.
+
+   > **Evaluation media and KMS keys are incompatible — do not mix them.**
+   >
+   > Evaluation ISOs name their editions with an `EVAL` suffix (for example
+   > `Windows Server 2022 SERVERSTANDAREVAL`), so a `windows_image_names` value
+   > copied from a volume-media example will not match and setup will fail. They
+   > also reject the KMS client keys linked later on this page.
+   >
+   > To use evaluation media, set `windows_image_names` to the exact `EVAL`
+   > edition name reported by `wimlib-imagex info`, and set
+   > **`"product_key": ""`**. An empty product key is handled explicitly — the
+   > `<Key>` element is omitted from the answer file entirely — which is what
+   > evaluation setup expects.
+   >
+   > With volume media, use a real key that matches the edition. See
+   > [Product keys](#product-keys) below.
 
 2. **Pick the right Windows release** for the platform you will install (`-p <platform>`). AutoHCK installs two kinds of VMs — a **studio** (HLK server) and **clients** (test machines). Each needs a Windows ISO entry in `iso.json`:
    - **Clients** — see `client_iso` in `lib/engines/hcktest/platforms/<platform>.json`.
    - **Studio** — see `studio_platform` in `lib/engines/hckinstall/kits/<kit>.json` (use the `kit` named in the platform file).
 
    Example: for `-p Win2019x64`, both point to `Win2019x64`, so you need a **Windows Server 2019** ISO with an `iso.json` entry under that name.
+
+   > **The studio often needs a *different* Windows release than the clients.**
+   > `studio_platform` is frequently not the platform you passed to `-p`. For
+   > `-p Win2022x64` (kit `HLK2022`) the studio platform is **`Win2019x64`** — so
+   > you need **both** a Server 2022 ISO (clients) and a Server 2019 ISO
+   > (studio), each with its own `iso.json` entry. Resolve the chain before you
+   > start downloading:
+   >
+   > ```
+   > platforms/<platform>.json → kit      → kits/<kit>.json → studio_platform → iso.json
+   > platforms/<platform>.json → client_iso                                   → iso.json
+   > ```
+   >
+   > The full kit→studio mapping is in [Naming convention](Naming-convention.md).
+
+   Note also that the studio must run a Windows edition **with a GUI** — the HLK
+   Studio application will not run on a Server Core installation.
 
 3. **Copy the ISO into `iso_path`.** Keep the original filename; you will use the same name in `iso.json` → `path` ([AutoHCK configuration](#autohck-configuration)).
 
@@ -134,7 +181,28 @@ Configure AutoHCK with the information needed to build VM images. Edit the follo
      ```
 
 
-   Generic product keys can be found at [KMS Client Activation Keys](https://learn.microsoft.com/en-us/windows-server/get-started/kms-client-activation-keys).
+#### Product keys
+
+   The product key **must match the edition** named in `windows_image_names` for
+   the same section. Pairing a Datacenter key with `SERVERSTANDARD`, or a
+   Standard key with `SERVERDATACENTER`, fails the unattended install partway
+   through — and because setup is unattended, the failure is not obvious until
+   the run times out.
+
+   | Media type | `windows_image_names` | `product_key` |
+   |---|---|---|
+   | Volume / VLSC / MSDN | Exact edition name, e.g. `Windows Server 2022 SERVERSTANDARD` | A GVLK matching **that** edition |
+   | Evaluation Center | Exact `EVAL` edition name, e.g. `Windows Server 2022 SERVERSTANDAREVAL` | `""` (empty string) |
+
+   Generic keys for volume media are published at
+   [KMS Client Activation Keys](https://learn.microsoft.com/en-us/windows-server/get-started/kms-client-activation-keys).
+   Always take the key from that page for your exact edition rather than copying
+   one from an example — the placeholder keys in the shipped `iso.json` and in
+   `override.json.example` (`AAAAA-AAAAA-…`, `BBBBB-BBBBB-…`) are **not** valid
+   and must be replaced.
+
+   Note that KMS client keys are activation keys for a KMS environment; they do
+   not substitute for a licence.
 
    **Example configurations:**
 
@@ -184,7 +252,7 @@ Configure AutoHCK with the information needed to build VM images. Edit the follo
    - **download_url** is the URL used to download the kit online installer.
    - **sha256** is the expected installer checksum.
    - **studio_platform** is the platform name for the studio VM Windows image. It must exist in `iso.json` with a `studio` section, and in `lib/engines/hcktest/platforms/`.
-   - **extra_software** lists optional packages from the extra-software repository that are installed during studio setup.
+   - **extra_software** lists packages from the extra-software repository that are installed during studio setup. These are **required** — if one cannot be resolved the install aborts. See [Extra software installation](#extra-software-installation).
 
 5. `lib/engines/hcktest/platforms/<platform>.json` links a test platform to a kit, client ISO, backing images, and setup manager. The **`kit`** field must match a file in `lib/engines/hckinstall/kits/`, and **`client_iso`** must match a top-level key in `iso.json`.
 
@@ -198,6 +266,11 @@ Notes:
 
 ### Extra software installation
 
+Extra software packages are **required, not optional**. If a package listed for
+your kit or platform cannot be resolved, AutoHCK aborts with
+`AutoHCK::ExtraSoftwareBrokenConfig` *before creating any image* — after you have
+already spent time on ISO preparation.
+
 The `extra_software` option can be set in the following files:
   - `lib/engines/hcktest/drivers/<driver>.json` — packages listed here are installed in test mode only.
   - `lib/engines/hckinstall/kits/<kit>.json` — packages listed here are installed in install mode only.
@@ -205,16 +278,89 @@ The `extra_software` option can be set in the following files:
 
 According to the file, the software is installed during image creation (install mode) or during driver testing (test mode).
 
+#### Packages you must supply by hand
+
+Most packages carry a `download_url` and are fetched automatically. A few cannot
+be redistributed, so the repository ships only their configuration and you must
+place the binary yourself. Their `config.json` has an empty `download_url`, and
+the install fails until the file is present at the expected path under
+`extra_software`.
+
+| Package | File you must provide | Blocks kits |
+|---|---|---|
+| `WDTFNetData_1809` | `WDTFNetData.dll` | `HLK1809`, `HLK1809server` |
+| `CCDEdid` | `CCDEdid.zip` | `HLK11_24H2`, `HLK11_25H2`, `HLK2025` |
+| `NDIS65_ndprot683_fix` | `ndprot683.sys` | `HLK11_24H2`, `HLK11_25H2`, `HLK2025` |
+
+The expected location is `<extra_software>/<package>/<filename>`, for example
+`<extra_software>/WDTFNetData_1809/WDTFNetData.dll`.
+
+**Check before you install.** This takes seconds and saves an hour:
+
+```bash
+PLATFORM=Win2022x64
+EXTRA_SW=$(jq -r '."config.json".extra_software' override.json)
+
+KIT=$(jq -r .kit "lib/engines/hcktest/platforms/${PLATFORM}.json")
+echo "platform ${PLATFORM} -> kit ${KIT}"
+
+for pkg in $(jq -r '.extra_software[]?' "lib/engines/hckinstall/kits/${KIT}.json") \
+           $(jq -r '.extra_software[]?' "lib/engines/hcktest/platforms/${PLATFORM}.json"); do
+  cfg="${EXTRA_SW}/${pkg}/config.json"
+  url=$(jq -r '.download_url // ""' "$cfg" 2>/dev/null)
+  if [ -n "$url" ]; then
+    echo "OK        ${pkg}"
+  else
+    echo "MUST ADD  ${pkg}  -> files expected in ${EXTRA_SW}/${pkg}/"
+  fi
+done
+```
+
+If a package is reported as `MUST ADD`, obtain the file from Microsoft (these are
+Microsoft-provided test binaries) or ask the maintainers, and drop it into the
+package directory. Alternatively, choose a platform whose kit does not require
+it — `HLK2022` platforms such as `Win2022x64` resolve all of their extra
+software from public sources.
+
 ## Automatic installation
 
 AutoHCK creates a studio image and client images for the selected platform (typically two clients). If a studio image already exists, it is reused unless `--force` is specified.
 
 ```bash
-bin/auto_hck install -p Win10_2004x86_bios
-bin/auto_hck install -p Win2019x64 --force
+bin/auto_hck install -p Win2022x64
+bin/auto_hck install -p Win2022x64 --force
 ```
 
-**Verify success:** install log in `<workspace_path>/hckinstall/<platform>/<timestamp>/<platform>.log`; backing qcow2 files under `qemu_machine.json` → `images_path` match names in the platform JSON.
+Expect **1–2 hours**. The run is unattended; watch the log rather than the VNC
+console.
+
+> **You must add your own `iso.json` entry first.** The shipped
+> `lib/engines/hckinstall/iso.json` contains only `Win2022x64` and
+> `Win2022x64_GUI`, both with **placeholder product keys** that are not valid.
+> `override.json.example` adds a usable `Win2019x64` skeleton. Any other
+> platform — including ones used as examples elsewhere in the docs — needs an
+> entry you write yourself, for both the client ISO and the studio ISO.
+
+**Verify success:**
+
+```bash
+IMAGES_PATH=$(jq -r '."lib/setupmanagers/qemuhck/qemu_machine.json".images_path' override.json)
+
+# 1. the install log
+tail -20 "$(ls -td <workspace_path>/hckinstall/<platform>/*/ | head -1)"/*.log
+
+# 2. the images exist and are intact
+ls -la "$IMAGES_PATH"
+for img in "$IMAGES_PATH"/*.qcow2; do qemu-img check "$img"; done
+
+# 3. the names match what the platform expects
+jq -r '.st_image, (.clients[].image)' lib/engines/hcktest/platforms/<platform>.json
+```
+
+What you have now built are **gold images** — permanent base images that every
+later test run uses without modifying. See
+[Gold images and overlays](Gold-Images.md) for what that means in practice, how
+much disk they need, and how to inspect one safely.
 
 ## Related information
 
